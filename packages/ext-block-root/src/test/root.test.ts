@@ -76,6 +76,7 @@ test('root wraps page content into an html document with head data from props', 
         block: 'root',
         props: {
             ...data('Docs | Site', 'ru'),
+            canonical: 'https://example.org/repo/docs/',
             alternates: new Map([['en', { url: 'https://example.com/docs', title: 'Docs', host: 'example.com' }]]),
         },
         content: [{ block: 'article', elem: 'paragraph', tag: 'p', content: 'Hello' }],
@@ -85,6 +86,7 @@ test('root wraps page content into an html document with head data from props', 
     assert.ok(html.includes('<html lang=ru>'));
     assert.ok(html.includes('<title>Docs | Site</title>'));
     assert.ok(html.includes('name=viewport'));
+    assert.ok(html.includes('<link rel=canonical href=https://example.org/repo/docs/>'));
     assert.ok(html.includes('<link rel=alternate hreflang=en href=https://example.com/docs>'));
     assert.ok(html.includes('article__paragraph'));
     // Optional document closers are omitted; the wrap fires once.

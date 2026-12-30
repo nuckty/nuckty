@@ -26,6 +26,9 @@ export default function templates(): void {
             { tag: 'title', content: data.page.title },
             { tag: 'meta', attrs: { name: 'viewport', content: 'width=device-width,initial-scale=1' } },
         ];
+        if (data.canonical) {
+            head.push({ tag: 'link', attrs: { rel: 'canonical', href: data.canonical } });
+        }
         const cssUrls = new Set(Object.values(data.assets.css).map((asset) => asset.url).filter(Boolean));
         const jsUrls = new Set(Object.values(data.assets.js).map((asset) => asset.url).filter(Boolean));
         for (const url of cssUrls) {
