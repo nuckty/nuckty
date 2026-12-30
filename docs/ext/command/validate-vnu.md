@@ -36,7 +36,7 @@ npx @nuckty/core build main
 npx @nuckty/core validate main
 ```
 
-`validate [target] [--port N]` selects the named target, or the first declared target when omitted. Build it first: the command recursively checks `.html` files in `<outDir>/html/`, including nested directories. An unknown target, missing directory, empty file set, or validation errors produce a nonzero exit code. `--port N` moves the validator from the default port 8888 when it is occupied; the port must be an integer from 1 through 65535, and validation and cleanup use it. Other flags are rejected.
+`validate [target] [--port N]` selects the named target, or the first declared target when omitted. Build it first: the command recursively checks `.html` files in `<outDir>/html/` for default output or `<outDir>/` for [static and static-index output](../../out/hosting.md). An unknown target, missing directory, empty file set, or validation errors produce a nonzero exit code. `--port N` moves the validator from the default port 8888 when it is occupied; the port must be an integer from 1 through 65535, and validation and cleanup use it. Other flags are rejected.
 
 ## Installation
 
@@ -47,7 +47,7 @@ Install a maintained system JVM before running `npm install`. The extension incl
 Install the extension from npm in the extracted [starter project](../../how/start.md):
 
 ```bash
-npm install --save-exact @nuckty/ext-command-validate-vnu@1.0.0-rc.5
+npm install --save-exact @nuckty/ext-command-validate-vnu@1.0.0-rc.6
 ```
 
 ```ts

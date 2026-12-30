@@ -2,6 +2,8 @@
 
 [Обёртка документа HTML](../../out/html.ru.md) — блок `root`, который оборачивает содержимое в `<html>`, `<head>` и `<body>`. Для сборки нужен обработчик документа; этот пакет предоставляет стандартный обработчик и шаблон root. Потребитель может зарегистрировать собственный обработчик вместо него.
 
+При [статической сборке](../../out/hosting.ru.md) с `host` блок добавляет `rel=canonical`. На странице `/404` нет canonical, hreflang и общих бандлов.
+
 ## Тип
 
 [block](../../how/ext/block.ru.md) и [document](../../how/ext/document.ru.md) — добавляет уровень с `root` и стандартный обработчик документа.
@@ -49,7 +51,7 @@ block<{ lang?: string }>('root').wrap((n) => ({
 Установите расширение из npm в распакованном [стартовом проекте](../../how/start.ru.md):
 
 ```bash
-npm install --save-exact @nuckty/ext-block-root@1.0.0-rc.5
+npm install --save-exact @nuckty/ext-block-root@1.0.0-rc.6
 ```
 
 Подключите расширение в `config-nuckty.ts`:

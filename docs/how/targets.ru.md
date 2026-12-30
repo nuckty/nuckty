@@ -23,6 +23,7 @@ export default defineNucktyConfig({
 | Поле | Назначение |
 |---|---|
 | `configDir` | Каталог конфигурации таргета: `site.json`, `sitemap.yml`, `levels.json` и `external.json`. |
+| `output` | Необязательный [переносимый режим](../out/hosting.ru.md) для открытия без сервера и GitHub Pages. |
 | `outDir` | Куда пишется артефакт сборки. |
 | `lang` | Язык, который обработчик документа может вывести в `<html lang>`. |
 | `data` | Произвольные настройки сайта, доступные через `DocumentData.target.data`. |

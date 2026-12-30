@@ -23,6 +23,7 @@ export default defineNucktyConfig({
 | Field | Purpose |
 |---|---|
 | `configDir` | Target configuration directory: `site.json`, `sitemap.yml`, `levels.json`, and `external.json`. |
+| `output` | Optional [portable output](../out/hosting.md) for offline use and GitHub Pages. |
 | `outDir` | Where the build artifact is written. |
 | `lang` | The language that a document handler can emit as `<html lang>`. |
 | `data` | Site settings available through `DocumentData.target.data`. |

@@ -32,7 +32,7 @@ Inside the phases, the work is done by stages — named functions `(ctx) => void
 - `resolve` (resolve) — a placeholder, reserved.
 - `html` (emit) — applies [templates](templates.md) and turns BEMJSON into HTML.
 
-After the `emit` phase (core AND extension emit stages included) the build runs the finalization pass, in this order:
+After all `emit` stages, including extension stages, the build verifies the files of [portable targets](targets.md) (`static` and `static-index`) instead of running server finalizers. Additional files such as `search.json` fail verification. For a regular target without `output`, the finalizers run in this order:
 
 - `compression` — compresses selected nonempty artifact files (Brotli Q11, Gzip 9).
 - `htaccess` — generates `.htaccess` in `outDir`.
@@ -48,7 +48,11 @@ You can put a hook around any stage:
 ```ts
 env.pipeline.after('html', myStage);
 env.pipeline.before('sitemap', addExtraFormat);
-env.pipeline.registerStage('search', searchStage, { phase: 'emit' });
+env.pipeline.registerStage('search', async (ctx) => {
+    if (!ctx.store.currentTarget?.output) {
+        await searchStage(ctx);
+    }
+}, { phase: 'emit' });
 ```
 
 This is the main extension point of the build. After HTML, a separate stage can build a search index, generate an RSS feed, or post-process the finished artifact. Stage names are unique — registering an already-registered name is an error. For details, see the [pipeline extension](ext/pipeline.md).

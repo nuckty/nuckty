@@ -1,12 +1,20 @@
 # @nuckty/ext-command-serve
 
-Локальная раздача собранного сайта через nginx с [сгенерированной конфигурацией](../../out/hosting.ru.md). Команды `nuckty serve` и `nuckty stop`.
+Команды `nuckty serve` и `nuckty stop` запускают и останавливают локальный просмотр готовой сборки.
 
 ## Тип
 
 [command](../../how/ext/command.ru.md) — добавляет команды `serve` и `stop` через `env.commands`.
 
 ## Что делает
+
+### Статические таргеты
+
+Для [форматов `static` и `static-index`](../../out/hosting.ru.md) нужна версия `1.0.0-rc.6` или новее. После `nuckty build static` запустите `nuckty serve static --port 8080`. При `basePath: '/repo/'` откройте `http://127.0.0.1:8080/repo/`. В другом терминале из того же каталога выполните `nuckty stop static`.
+
+Node.js раздаёт только файлы из `outDir` без символических ссылок, nginx и Apache. Для каталогов сервер отдаёт `index.html`, для отсутствующих путей — статус 404 и содержимое `404.html`, если файл есть. Команда `stop` обращается к серверу через локальный канал проекта и таргета. Если вы изменили или удалили `output`, укажите в `stop` прежнее имя таргета. После аварийного завершения запустите `serve` снова: удалять сокет вручную не нужно.
+
+### Обычный режим с nginx
 
 `nuckty serve [target] [--port N]`:
 
@@ -40,7 +48,7 @@
 Установите расширение из npm в распакованном [стартовом проекте](../../how/start.ru.md):
 
 ```bash
-npm install --save-exact --save-dev @nuckty/ext-command-serve@1.0.0-rc.5
+npm install --save-exact --save-dev @nuckty/ext-command-serve@1.0.0-rc.6
 ```
 
 ```ts
@@ -52,4 +60,4 @@ export default defineNucktyConfig({
 });
 ```
 
-Для работы требуется `nginx` в `PATH` (локально — через Homebrew или системную установку).
+Для этого обычного таргета требуется `nginx` в `PATH` (локально — через Homebrew или системную установку).

@@ -32,7 +32,7 @@ clean → prepare → render → resolve → emit
 - `resolve` (resolve) — заглушка, зарезервирован.
 - `html` (emit) — применяет [шаблоны](templates.ru.md) и превращает BEMJSON в HTML.
 
-После фазы `emit` (включая стадии фазы `emit` расширений) сборка прогоняет финализирующий проход в таком порядке:
+После всех стадий `emit`, включая стадии расширений, сборка проверяет файлы [переносимых таргетов](targets.ru.md) (`static` и `static-index`) вместо запуска серверных финализаторов. Лишние файлы, например `search.json`, не пройдут проверку. Для обычного таргета без `output` финализаторы идут в таком порядке:
 
 - `compression` — сжимает выбранные непустые файлы артефакта (Brotli Q11, Gzip 9).
 - `htaccess` — генерирует `.htaccess` в `outDir`.
@@ -48,7 +48,11 @@ clean → prepare → render → resolve → emit
 ```ts
 env.pipeline.after('html', myStage);
 env.pipeline.before('sitemap', addExtraFormat);
-env.pipeline.registerStage('search', searchStage, { phase: 'emit' });
+env.pipeline.registerStage('search', async (ctx) => {
+    if (!ctx.store.currentTarget?.output) {
+        await searchStage(ctx);
+    }
+}, { phase: 'emit' });
 ```
 
 Это и есть главная точка расширения сборки. После HTML отдельная стадия строит поисковый индекс, создаёт ленту RSS или обрабатывает готовый артефакт. Имена стадий уникальны — повторная регистрация имени стадии — ошибка. Подробнее — в [pipeline-расширении](ext/pipeline.ru.md).

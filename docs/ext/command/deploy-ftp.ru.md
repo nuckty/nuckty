@@ -2,6 +2,8 @@
 
 Публикация собранного артефакта на виртуальный [хостинг](../../out/hosting.ru.md) по FTP. Команда `nuckty deploy-ftp [target]` синхронизирует файлы по манифесту: отправляет на сервер только изменившиеся и удаляет лишние.
 
+Команда работает только в обычном режиме. Для `static` и `static-index` нет манифеста, поэтому команда завершится с ошибкой до подключения к серверу.
+
 ## Тип
 
 [command](../../how/ext/command.ru.md) — добавляет команду `deploy-ftp` через `env.commands`.
@@ -72,7 +74,7 @@ nuckty deploy-ftp [target] [--force] [--allow-mass-delete] [--dry-run]
 Установите расширение из npm в распакованном [стартовом проекте](../../how/start.ru.md):
 
 ```bash
-npm install --save-exact @nuckty/ext-command-deploy-ftp@1.0.0-rc.5
+npm install --save-exact @nuckty/ext-command-deploy-ftp@1.0.0-rc.6
 ```
 
 ```ts

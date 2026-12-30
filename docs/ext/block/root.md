@@ -2,6 +2,8 @@
 
 The [HTML](../../out/html.md) page wrapper — the `root` block that wraps content in `<html>`, `<head>`, and `<body>`. A document handler is required; this package supplies the standard handler together with the root template. A consumer may register its own handler instead.
 
+For [static output](../../out/hosting.md) with `host`, the block adds `rel=canonical`. The `/404` page omits canonical, hreflang and shared bundles.
+
 ## Type
 
 [block](../../how/ext/block.md) and [document](../../how/ext/document.md) — adds a level containing `root` and the standard document handler.
@@ -49,7 +51,7 @@ Add the package to `ext` in the global `config/config-nuckty.ts`. It registers t
 Install the extension from npm in the extracted [starter project](../../how/start.md):
 
 ```bash
-npm install --save-exact @nuckty/ext-block-root@1.0.0-rc.5
+npm install --save-exact @nuckty/ext-block-root@1.0.0-rc.6
 ```
 
 Register the extension in `config-nuckty.ts`:

@@ -21,7 +21,7 @@ npm install
 
 ## 2. Build and preview the page
 
-The build also generates `.build/nginx.conf`. Its generator rejects paths containing a dollar sign (`$`) or control characters; choose a project directory without them.
+Before building, check the targets in `config/config-nuckty.ts` of the archive you downloaded: the starter changes between releases. Up to and including 1.0.0-rc.5 it packs a single `main` target — `npm run build` builds `site/` and nothing else. From 1.0.0-rc.6 on the config lists three targets (step 4); those who need the portable `static` and `static-index` outputs install that or a later release. The `main` build also writes `.build/nginx.conf`, a ready nginx configuration for `site/` (see [hosting configuration](../out/hosting.md)); after a multi-target `npm run build` the portable targets' cleanup has rebuilt `.build/`, so run `npm run build -- main` to get the file back. The generator rejects paths containing a dollar sign (`$`) or control characters; choose a project directory without them.
 
 ```bash
 npm run build
@@ -46,18 +46,20 @@ Run `npm run build` and reload the page. The server keeps serving files from `si
 
 ## 4. Explore the configuration
 
-`config/config-nuckty.ts` defines one [target](targets.md) — one website build:
+`config/config-nuckty.ts` of the 1.0.0-rc.6 starter lists three [targets](targets.md) — one entry per built site. `main` is the regular website in `site/`; `static` and `static-index` add [portable output](../out/hosting.md) for GitHub Pages and offline use. In releases up to 1.0.0-rc.5 the config has a single `main` entry, so the snippet below is what to expect from rc.6 on:
 
 ```ts
 import { defineNucktyConfig } from '@nuckty/core';
 
 export default defineNucktyConfig({
-    targets: {
-        main: { configDir: 'config/', outDir: 'site/', lang: 'en', host: 'localhost' },
-    },
+    targets: { main: { configDir: 'config/', outDir: 'site/', lang: 'en', host: 'localhost' },
+        static: { configDir: 'config/', outDir: 'dist/static/', lang: 'en', output: { type: 'static', basePath: '/repo/' } },
+        'static-index': { configDir: 'config/', outDir: 'dist/static-index/', lang: 'en', output: { type: 'static-index' } } },
     ext: ['@nuckty/ext-block-root', '@nuckty/ext-command-serve'],
 });
 ```
+
+`npm run build` builds every configured target; `npm run build -- main` builds only one and works in every release. The named `static` build needs rc.6 or later; on the main-only rc.5 starter it fails with `nuckty: unknown target "static"`.
 
 `root` provides the [HTML document wrapper](../out/html.md); `serve` provides preview and stop commands. `site.json` selects the `page` bundle. Its declaration in `blocks/page/page.bemdecl.js` lists the blocks:
 
@@ -67,11 +69,9 @@ module.exports = ['root'];
 
 ## 5. Add a page
 
-Create `content/about.md` and include it in `config/sitemap.yml`:
+Create `content/about.md` and add an About entry to `config/sitemap.yml`. Append it as the last entry of the existing `sitemap:` list, with the same two-space indent as the other entries; do not replace the list or delete its records — pages link to them from Markdown, and a sitemap without a linked page breaks the build.
 
 ```yaml
-sitemap:
-  - Home [/, index.md]
   - About [/about, about.md]
 ```
 

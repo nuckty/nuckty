@@ -1,12 +1,20 @@
 # @nuckty/ext-command-serve
 
-Local serving of the built site through nginx with a [generated configuration](../../out/hosting.md). The `nuckty serve` and `nuckty stop` commands.
+Use `nuckty serve` and `nuckty stop` to start and stop a local preview of a built site.
 
 ## Type
 
 [command](../../how/ext/command.md) — adds the `serve` and `stop` commands via `env.commands`.
 
 ## What it does
+
+### Static targets
+
+[Static and static-index output](../../out/hosting.md) requires `1.0.0-rc.6` or later. After `nuckty build static`, run `nuckty serve static --port 8080`. With `basePath: '/repo/'`, open `http://127.0.0.1:8080/repo/`. Run `nuckty stop static` in a second terminal from the same directory.
+
+Node.js serves only files in `outDir`, without following symlinks or requiring nginx or Apache. Directories serve `index.html`. Missing paths return status 404 with `404.html` when available. `stop` uses a local control socket specific to the project and target. If you change or remove `output`, use the same target name with `stop`. After an abrupt exit, run `serve` again without deleting the socket manually.
+
+### Default output with nginx
 
 `nuckty serve [target] [--port N]`:
 
@@ -40,7 +48,7 @@ This example extends the quickstart with the standard `@nuckty/ext-block-root` d
 Install the extension from npm in the extracted [starter project](../../how/start.md):
 
 ```bash
-npm install --save-exact --save-dev @nuckty/ext-command-serve@1.0.0-rc.5
+npm install --save-exact --save-dev @nuckty/ext-command-serve@1.0.0-rc.6
 ```
 
 ```ts
@@ -52,4 +60,4 @@ export default defineNucktyConfig({
 });
 ```
 
-It requires `nginx` in `PATH` (locally, via Homebrew or a system installation).
+This default target requires `nginx` in `PATH` (locally, via Homebrew or a system installation).

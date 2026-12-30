@@ -22,7 +22,7 @@ interface NucktyEnv {
 
 ## Пример: стадия поискового индекса
 
-Стадия создаёт простой индекс URL, заголовков страниц и разделов:
+Стадия строит индекс URL, заголовков страниц и разделов только для обычных таргетов. Пропустите `static` и `static-index`: сборка сверяет их файлы с фиксированным перечнем, в который `search.json` не входит.
 
 ```ts
 import { writeFile } from 'node:fs/promises';
@@ -32,6 +32,9 @@ import { assertArtifactPath } from '@nuckty/core';
 
 export function register(env: NucktyEnv): void {
     env.pipeline.registerStage('search', async (ctx) => {
+        if (ctx.store.currentTarget?.output) {
+            return;
+        }
         const sitemap = ctx.store.sitemap;
         if (!sitemap) {
             throw new Error('The sitemap stage must run first');
@@ -49,7 +52,7 @@ export function register(env: NucktyEnv): void {
 }
 ```
 
-Сохраните модуль как `ext/search.ts` и добавьте `'./ext/search.ts'` в `ext` глобальной конфигурации. После сборки `search.json` появится в артефакте и манифесте, но `.json` не получает Brotli/Gzip в стандартной стадии [сжатия](../../out/compression.ru.md). Для хука используйте `env.pipeline.after` или `before` с именем существующей стадии.
+Сохраните модуль как `ext/search.ts` и добавьте `'./ext/search.ts'` в `ext` глобальной конфигурации. После `npm run build` в стартовом проекте `search.json` появится только в артефакте и манифесте таргета `main`, но `.json` не получает Brotli/Gzip в стандартной стадии [сжатия](../../out/compression.ru.md). Для хука используйте `env.pipeline.after` или `before` с именем существующей стадии.
 
 ## Типичные применения
 

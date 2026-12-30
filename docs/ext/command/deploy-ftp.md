@@ -2,6 +2,8 @@
 
 Publishes the built artifact to [shared hosting](../../out/hosting.md) over FTP. The `nuckty deploy-ftp [target]` command synchronizes files against a manifest: it sends only the changed files to the server and deletes the extras.
 
+Only default output has a deployment manifest. The command rejects `static` and `static-index` before connecting to the server.
+
 ## Type
 
 [command](../../how/ext/command.md) — adds the `deploy-ftp` command via `env.commands`.
@@ -72,7 +74,7 @@ This example extends the quickstart with the standard `@nuckty/ext-block-root` d
 Install the extension from npm in the extracted [starter project](../../how/start.md):
 
 ```bash
-npm install --save-exact @nuckty/ext-command-deploy-ftp@1.0.0-rc.5
+npm install --save-exact @nuckty/ext-command-deploy-ftp@1.0.0-rc.6
 ```
 
 ```ts

@@ -1,5 +1,74 @@
 # Hosting configuration
 
+## Offline use and GitHub Pages
+
+Starting with `1.0.0-rc.6`, add these [targets](../how/targets.md) to `targets` in `config/config-nuckty.ts`. They share sources but write to separate directories:
+
+```ts
+static: {
+    configDir: 'config/', outDir: 'dist/static/', host: 'example.org', lang: 'en',
+    output: { type: 'static', basePath: '/repo/' },
+},
+'static-index': {
+    configDir: 'config/', outDir: 'dist/static-index/', host: 'example.org', lang: 'en',
+    output: { type: 'static-index', basePath: '/repo/' },
+},
+```
+
+Set `lang` for each target. Targets do not inherit the language of `main`. Target names are arbitrary. `output.type` selects the format. `nuckty build` builds all targets. Omit `output` for the default behavior.
+
+- `nuckty build static` for HTTP. Serve the contents of `dist/static/` at `/` or `/repo/` with directory indexes enabled. No rewrite rules are needed. Preview with [nuckty serve static](../ext/command/serve.md).
+- `nuckty build static-index` for disk. Move the entire `dist/static-index/` directory and open `index.html` or, for a declared `/docs/install` route, `docs/install/index.html`.
+
+Both formats have the same tree and assets. From `/docs/install`, links home and to `/docs/usage` point to `../../` and `../usage/` over HTTP, or `../../index.html` and `../usage/index.html` on disk. Queries, fragments and external URLs are preserved.
+
+The [sitemap](../how/sitemap.md) must include `/`. Use root-relative routes in templates and source links in Markdown. The engine resolves anchors before computing relative paths. CSS and JS bundles, original [images](images.md) and prepared variants sit at the root with 16 hexadecimal digits and a file extension. The browser loads the original. Write `url()` relative to the source CSS file, even when an imported stylesheet references an image on another level.
+
+`basePath` sets the preview and search engine URL prefix, not relative link paths. It defaults to `/`. Include both leading and trailing slashes, with no empty segments, `.` or `..`, query or fragment. With `host` set, `root` emits `https://example.org/repo/a/b/` as the canonical URL. Each hreflang entry uses its own target settings. These URLs do not replace local navigation or connect language directories on disk.
+
+Declare `/404` to generate `404.html` without shared styles, scripts or publication metadata. Keep local links and external resources off this page: Pages retains the requested URL for errors. In SVG, use fragments such as `#icon` or `data:` URLs for resources. An `<a>` link to an external page is allowed. Browsers do not automatically display this page for missing local files.
+
+Use classic scripts with `defer` as in `root`. Browsers may block modules, `fetch`, fonts or other requests over `file:`. Do not disable security checks. Avoid `<base>` and move `url()` references and quoted image paths in `image-set()` into a bundle. An `image-set()` containing only gradients can stay inline. The engine rewrites links inside `<noscript>` but leaves examples inside `<pre>` and `<code>`, CSS string literals and custom scripts unchanged. `validate` includes nested pages. `deploy-ftp` requires the default output. Portable builds omit `compression`, `htaccess`, `manifest` and `nginx`. Hooks for these stages are incompatible with portable builds.
+
+### GitHub Actions example
+
+This example is inactive. Only after updating dependencies and checking the lockfile, select GitHub Actions in Pages settings, protect the `github-pages` environment and save the example as `.github/workflows/pages.yml` in your project. Run manually from trusted `main`: the `deploy` job publishes `dist/static/`.
+
+```yaml
+name: Publish portable site
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: pages
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm exec --offline -- nuckty build static
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/static
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: github-pages
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/deploy-pages@v4
+```
+
+## Default output
+
 At build time, nuckty generates a separate configuration for each class of hosting. The artifact supports local nginx and Apache shared hosting with FTP. Apache must allow `.htaccess` overrides and provide the required rewrite, header and MIME modules. The [hosting decision](../why/hosting.md) explains why.
 
 ## Two files
@@ -11,7 +80,7 @@ At build time, nuckty generates a separate configuration for each class of hosti
 
 A configuration generator builds both files: it emits the lines directly, without template engines like Nunjucks. There is nothing to write by hand.
 
-The build always generates `nginx.conf`, including when you only need the Apache artifact. The nginx config generator rejects filesystem paths containing a dollar sign (`$`) or control characters. The generated config writes `/tmp/nginx-logs/<logPrefix>_access.log` and `<logPrefix>_error.log`; `logPrefix` in `site.json` defaults to `nuckty`. It includes the first existing `mime.types` of `/etc/nginx/`, `/opt/homebrew/etc/nginx/` and `/usr/local/etc/nginx/`; without one, it uses the Linux path on Linux and in CI and the Apple silicon Homebrew path elsewhere.
+A target without `output` generates `nginx.conf`, including when you only need the Apache artifact; portable targets omit it. What a multi-target `nuckty build` leaves in `buildDir/` therefore depends on the last target, because each target starts by cleaning `.build/`: a portable last target leaves no config — a full rc.6 starter build ending with `static-index` drops the file — while a last target without `output` rebuilds it, as in a two-target ru+en site build. To restore the file after a portable last target, rebuild `main` alone. The nginx config generator rejects filesystem paths containing a dollar sign (`$`) or control characters. The generated config writes `/tmp/nginx-logs/<logPrefix>_access.log` and `<logPrefix>_error.log`; `logPrefix` in `site.json` defaults to `nuckty`. It includes the first existing `mime.types` of `/etc/nginx/`, `/opt/homebrew/etc/nginx/` and `/usr/local/etc/nginx/`; without one, it uses the Linux path on Linux and in CI and the Apple silicon Homebrew path elsewhere.
 
 ## What's inside
 

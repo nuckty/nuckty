@@ -21,7 +21,7 @@ npm install
 
 ## 2. Соберите и откройте страницу
 
-При сборке также генерируется `.build/nginx.conf`. Генератор не принимает пути с символом доллара (`$`) и управляющими символами; выберите для проекта каталог без них.
+Перед сборкой посмотрите на таргеты в `config/config-nuckty.ts` скачанного архива: состав стартера меняется от релиза к релизу. До 1.0.0-rc.5 включительно архив содержит единственный таргет `main` — `npm run build` собирает только `site/`. С 1.0.0-rc.6 в конфигурации три таргета (шаг 4); переносимые выводы `static` и `static-index` доступны с этого релиза. При сборке таргета `main` также создаётся `.build/nginx.conf` — готовая конфигурация nginx для `site/` (см. [конфигурацию хостинга](../out/hosting.ru.md)); после многотаргетной `npm run build` очистка переносимых таргетов уже перестроила `.build/`, поэтому выполните `npm run build -- main`, чтобы вернуть файл. Генератор не принимает пути с символом доллара (`$`) и управляющими символами; выберите для проекта каталог без них.
 
 ```bash
 npm run build
@@ -46,18 +46,20 @@ npm run serve
 
 ## 4. Посмотрите на конфигурацию
 
-`config/config-nuckty.ts` задаёт один [таргет](targets.ru.md) — один собираемый сайт:
+В `config/config-nuckty.ts` стартера 1.0.0-rc.6 перечислены три [таргета](targets.ru.md) — по записи на каждый собираемый сайт. `main` — обычный сайт в `site/`; `static` и `static-index` добавляют [переносимый вывод](../out/hosting.ru.md) для GitHub Pages и локального открытия. В релизах до 1.0.0-rc.5 конфигурация содержит единственную запись `main`, так что приведённый фрагмент — это то, что ждёт вас с rc.6:
 
 ```ts
 import { defineNucktyConfig } from '@nuckty/core';
 
 export default defineNucktyConfig({
-    targets: {
-        main: { configDir: 'config/', outDir: 'site/', lang: 'ru', host: 'localhost' },
-    },
+    targets: { main: { configDir: 'config/', outDir: 'site/', lang: 'ru', host: 'localhost' },
+        static: { configDir: 'config/', outDir: 'dist/static/', lang: 'ru', output: { type: 'static', basePath: '/repo/' } },
+        'static-index': { configDir: 'config/', outDir: 'dist/static-index/', lang: 'ru', output: { type: 'static-index' } } },
     ext: ['@nuckty/ext-block-root', '@nuckty/ext-command-serve'],
 });
 ```
+
+`npm run build` собирает все заданные таргеты; `npm run build -- main` — только один и работает во всех релизах. Именованная сборка `static` требует rc.6 или новее: на стартере rc.5 с одним таргетом она завершается ошибкой `nuckty: unknown target "static"`.
 
 `root` предоставляет [обёртку документа HTML](../out/html.ru.md), `serve` — команды просмотра и остановки. Конфигурация `site.json` выбирает бандл `page`; декларация `blocks/page/page.bemdecl.js` перечисляет его блоки:
 
@@ -67,11 +69,9 @@ module.exports = ['root'];
 
 ## 5. Добавьте страницу
 
-Создайте `content/about.md` и включите её в `config/sitemap.yml`:
+Создайте `content/about.md` и добавьте запись «О проекте» в `config/sitemap.yml`. Допишите её последней записью существующего списка `sitemap:` с тем же отступом в два пробела, что и у остальных записей; не заменяйте список и не удаляйте его записи — страницы ссылаются на них из Markdown, и карта без страницы, на которую есть ссылка, ломает сборку.
 
 ```yaml
-sitemap:
-  - Главная [/, index.md]
   - О проекте [/about, about.md]
 ```
 

@@ -22,7 +22,7 @@ Before reading or writing an artifact destination, call `await assertArtifactPat
 
 ## Example: a search index stage
 
-The stage writes a simple index of URLs, page titles, and headings:
+The stage indexes URLs, page titles, and headings for regular targets only. Skip `static` and `static-index`: the build checks their files against a fixed list that does not include `search.json`.
 
 ```ts
 import { writeFile } from 'node:fs/promises';
@@ -32,6 +32,9 @@ import { assertArtifactPath } from '@nuckty/core';
 
 export function register(env: NucktyEnv): void {
     env.pipeline.registerStage('search', async (ctx) => {
+        if (ctx.store.currentTarget?.output) {
+            return;
+        }
         const sitemap = ctx.store.sitemap;
         if (!sitemap) {
             throw new Error('The sitemap stage must run first');
@@ -49,7 +52,7 @@ export function register(env: NucktyEnv): void {
 }
 ```
 
-Save the module as `ext/search.ts` and add `'./ext/search.ts'` to `ext` in the global configuration. After building, `search.json` appears in the artifact and manifest, but the default [compression](../../out/compression.md) stage does not create Brotli/Gzip copies of `.json`. Use `env.pipeline.after` or `before` with an existing stage name for hooks.
+Save the module as `ext/search.ts` and add `'./ext/search.ts'` to `ext` in the global configuration. In the starter, `npm run build` adds `search.json` only to the `main` artifact and its manifest, but the default [compression](../../out/compression.md) stage does not create Brotli/Gzip copies of `.json`. Use `env.pipeline.after` or `before` with an existing stage name for hooks.
 
 ## Typical uses
 
