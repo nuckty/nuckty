@@ -82,7 +82,7 @@ export class Pipeline<C extends BuildContext = BuildContext> {
     }
 
     /** Refuse misspelled or removed hooks before any stage can clean outputs. */
-    private validateHooks(): void {
+    validateHooks(): void {
         const names = new Set([...this.stages, ...this.finalizers].map((entry) => entry.name));
         for (const name of [...this.beforeHooks.keys(), ...this.afterHooks.keys()]) {
             if (!names.has(name)) {

@@ -15,7 +15,8 @@ import path from 'node:path';
 import { assertArtifactPath } from './artifact-path.js';
 import type { Stage, BuildContext } from '../pipeline/pipeline.js';
 import { render } from '../bem/render.js';
-import { resolveAlternates, type Target, type Alternates } from '../targets/config.js';
+import { projectHtml, recordStaticPage, staticLayout } from './static.js';
+import { publicationPath, resolveAlternates, type Target, type Alternates } from '../targets/config.js';
 import type { SitemapPage } from './types.js';
 import { parseIndentedSitemap, processSitemap } from './sitemap.js';
 import { loadBuildConfig } from '../utils/build-config.js';
@@ -34,7 +35,11 @@ export const htmlStage: Stage<BuildContext> = async (ctx: BuildContext): Promise
         videos: ctx.store.videoHash ?? {},
     };
 
-    const htmlDir = path.join(ctx.outDir, 'html');
+    const layout = ctx.store.currentTarget?.output ? staticLayout(ctx) : undefined;
+    if (layout) {
+        ctx.cache.set('staticLayout', layout);
+    }
+    const htmlDir = layout ? ctx.outDir : path.join(ctx.outDir, 'html');
     await assertArtifactPath(ctx.outDir, htmlDir);
     await fs.mkdir(htmlDir, { recursive: true });
 
@@ -42,7 +47,7 @@ export const htmlStage: Stage<BuildContext> = async (ctx: BuildContext): Promise
 
     // Reject all collisions before writing any page.
     const flatByUrl = new Map<string, string>();
-    for (const url of Object.keys(sitemap.pages)) {
+    for (const url of layout ? [] : Object.keys(sitemap.pages)) {
         const flat = urlToFlat(url);
         const existing = flatByUrl.get(flat);
         if (existing !== undefined) {
@@ -68,16 +73,30 @@ export const htmlStage: Stage<BuildContext> = async (ctx: BuildContext): Promise
 
         if (currentTarget) {
             data.target = currentTarget;
+            if (layout && url === '/404') {
+                data.alternates = new Map();
+                data.assets = { css: {}, js: {}, images: {}, videos: {} };
+            } else if (layout && currentTarget.host) {
+                data.canonical = `https://${currentTarget.host}${publicationPath(currentTarget, url)}`;
+            }
         }
         if (ctx.lang) {
             data.lang = ctx.lang;
         }
 
         const document = await ctx.env.document.render(data);
-        const html = render(document, { templates, document: true }) as string;
-        const file = path.join(htmlDir, urlToFlat(url));
+        let html = render(document, { templates, document: true }) as string;
+        const name = layout ? layout.routes.get(url)! : urlToFlat(url);
+        if (layout) {
+            html = projectHtml(html, name, layout.routes, layout.files, assets.images, currentTarget?.output?.type, page.file);
+        }
+        const file = path.join(htmlDir, name);
         await assertArtifactPath(ctx.outDir, file);
-        await fs.writeFile(file, html, 'utf8');
+        if (layout) {
+            recordStaticPage(layout, name, html);
+            await fs.mkdir(path.dirname(file), { recursive: true });
+        }
+        await fs.writeFile(file, html, { flag: layout ? 'wx' : 'w' });
     }
 };
 

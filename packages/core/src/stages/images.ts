@@ -12,6 +12,7 @@ const SUPPORTED_FORMATS = ['.png', '.jpg', '.jpeg', '.gif', '.webp'];
 const SVG_FORMAT = '.svg';
 
 interface ImageBuilderState {
+    staticHashes?: Map<string, string> | undefined;
     imageList: string[];
     imageMapping: Map<string, string>;
     hashToFilename: Map<string, string>;
@@ -33,6 +34,7 @@ export const imagesStage: Stage<BuildContext> = async (ctx: BuildContext): Promi
     const sourceDirs = levels.map((level) => path.resolve(root, level));
 
     const state: ImageBuilderState = {
+        staticHashes: ctx.store.currentTarget?.output ? new Map() : undefined,
         imageList: [],
         imageMapping: new Map(),
         hashToFilename: new Map(),
@@ -67,6 +69,9 @@ export const imagesStage: Stage<BuildContext> = async (ctx: BuildContext): Promi
     const stats: Record<string, ImageStatEntry> = Object.fromEntries(state.imageStats);
     ctx.store.imageMapping = mapping;
     ctx.store.imageStats = stats;
+    if (state.staticHashes) {
+        ctx.store.staticImageHashes = state.staticHashes;
+    }
 };
 
 async function ensureOutputDirs(state: ImageBuilderState): Promise<void> {
@@ -79,7 +84,7 @@ async function ensureOutputDirs(state: ImageBuilderState): Promise<void> {
         path.join(state.outDir, 'webp'),
         path.join(state.outDir, 'svg'),
     ];
-    for (const d of dirs) {
+    for (const d of state.staticHashes ? dirs.slice(0, 2) : dirs) {
         if (d !== state.buildDir) {
             await assertArtifactPath(state.outDir, d);
         }
@@ -164,17 +169,20 @@ async function processImage(imagePath: string, sourceDir: string, state: ImageBu
             Buffer.from(`${format}\0${bytes.length}\0`), bytes,
         ])),
     ]));
-    const imageRef = isSvg ? `${hash}.svg` : `_i${hash}`;
     const hashedFilename = `${hash}${ext}`;
+    const imageRef = state.staticHashes || isSvg ? hashedFilename : `_i${hash}`;
 
     if (!state.hashToFilename.has(hash)) {
-        const outputSubdir = outputSubdirFor(ext, state.outDir);
+        const outputSubdir = state.staticHashes ? state.outDir : outputSubdirFor(ext, state.outDir);
         await fs.mkdir(outputSubdir, { recursive: true });
         await assertArtifactPath(state.outDir, path.join(outputSubdir, hashedFilename));
         await fs.writeFile(path.join(outputSubdir, hashedFilename), imageBuffer);
+        state.staticHashes?.set(hashedFilename, isSvg ? hash : generateHash(imageBuffer));
         for (const [format, bytes] of variants) {
-            await assertArtifactPath(state.outDir, path.join(state.outDir, format, `${hash}.${format}`));
-            await fs.writeFile(path.join(state.outDir, format, `${hash}.${format}`), bytes);
+            state.staticHashes?.set(`${hash}.${format}`, generateHash(bytes));
+            const destination = path.join(state.outDir, state.staticHashes ? '' : format, `${hash}.${format}`);
+            await assertArtifactPath(state.outDir, destination);
+            await fs.writeFile(destination, bytes);
         }
         state.imageStats.set(hashedFilename, {
             source: relativePath,

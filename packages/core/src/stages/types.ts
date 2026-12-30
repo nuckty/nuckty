@@ -73,6 +73,7 @@ export interface BuildStore {
     /** `relative image path → hashed ref` (e.g. "logo/logo.png" → "_i<hash>"). */
     imageMapping?: Record<string, string>;
     imageStats?: Record<string, ImageStatEntry>;
+    staticImageHashes?: Map<string, string>;
     /** `bundle name → hash record` for CSS. */
     cssHash?: Record<string, BundleHashEntry>;
     /** `bundle name → hash record` for JS. */
@@ -85,6 +86,7 @@ export interface BuildStore {
     blockDeps?: Record<string, string[]>;
     /** Published download filename → source path relative to the consumer root. */
     downloads?: Record<string, string>;
+    configFiles?: string[];
     /** The target being built and every declared target. */
     currentTarget?: Target;
     allTargets?: Target[];

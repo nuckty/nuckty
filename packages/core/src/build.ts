@@ -4,6 +4,7 @@ import { NucktyEnv } from './env/env.js';
 import { loadPlugins } from './env/loader.js';
 import { loadConfig } from './env/config.js';
 import { allTargets, resolveTarget, type NucktyConfig, type Target } from './targets/config.js';
+import { verifyStatic } from './stages/static.js';
 import { registerDefaultStages } from './stages/index.js';
 import { loadBlocks } from './blocks/loader.js';
 import { loadBuildConfig, type BuildConfigSnapshot } from './utils/build-config.js';
@@ -40,7 +41,7 @@ async function runBuildTargets(config: NucktyConfig, cmd: BuildCommand): Promise
     const declaredTargets = allTargets(config);
     preflightOutDirs(cmd.cwd, targets, declaredTargets.map((target) => target.configDir));
     const snapshots = new Map(declaredTargets.map((target) => [target.name, loadBuildConfig(cmd.cwd, target.configDir)]));
-    const prepared: Array<{ target: Target; env: NucktyEnv; snapshot: BuildConfigSnapshot }> = [];
+    const prepared: Array<{ target: Target; env: NucktyEnv; snapshot: BuildConfigSnapshot; pipeline: Pipeline }> = [];
     const inputs = declaredTargets.flatMap((target) => {
         const snapshot = snapshots.get(target.name)!;
         const externalDirs = (snapshot.externalUrls ?? []).map((url) => path.join('external', externalRepoName(url)));
@@ -55,15 +56,21 @@ async function runBuildTargets(config: NucktyConfig, cmd: BuildCommand): Promise
             env.levels.add(level);
         }
         inputs.push(...env.levels.list());
-        prepared.push({ target, env, snapshot });
+        const pipeline = registerDefaultStages(new Pipeline(), target);
+        env.pipeline.flush(pipeline);
+        pipeline.validateHooks();
+        if (target.output && pipeline.stageNames().some(name => ['compression', 'htaccess', 'manifest', 'nginx'].includes(name))) {
+            throw new Error(`Server stages are unavailable for static target "${target.name}"`);
+        }
+        prepared.push({ target, env, snapshot, pipeline });
     }
     preflightOutDirs(cmd.cwd, targets, inputs);
-    for (const { target, env, snapshot } of prepared) {
-        await buildOne(config, target, cmd.cwd, env, snapshot);
+    for (const { target, env, snapshot, pipeline } of prepared) {
+        await buildOne(config, target, cmd.cwd, env, snapshot, pipeline);
     }
 }
 
-async function buildOne(config: NucktyConfig, target: Target, cwd: string, env: NucktyEnv, snapshot: BuildConfigSnapshot): Promise<void> {
+async function buildOne(config: NucktyConfig, target: Target, cwd: string, env: NucktyEnv, snapshot: BuildConfigSnapshot, pipeline: Pipeline): Promise<void> {
     // Each build owns its template collection. The loader invokes block
     // declarations inside a scoped context read by the public `block()` API.
     const templates = new Templates();
@@ -94,13 +101,11 @@ async function buildOne(config: NucktyConfig, target: Target, cwd: string, env: 
         ctx.lang = target.lang;
     }
 
-    const pipeline = new Pipeline();
-    registerDefaultStages(pipeline);
-    // Flush extension-registered pipeline hooks/stages (env.pipeline facade)
-    // onto the live pipeline.
-    env.pipeline.flush(pipeline);
     await pipeline.run(ctx);
     await pipeline.finalize(ctx);
+    if (target.output) {
+        await verifyStatic(ctx);
+    }
 
     process.stdout.write(`nuckty: built target "${target.name}" → ${target.outDir}\n`);
 }

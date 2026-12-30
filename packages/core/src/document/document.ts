@@ -17,6 +17,7 @@ export type DocumentData = {
     sitemap: SitemapArtifact;
     assets: DocumentAssets;
     alternates: Alternates;
+    canonical?: string;
     target?: Target;
     lang?: string;
 };

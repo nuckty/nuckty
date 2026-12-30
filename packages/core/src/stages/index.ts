@@ -39,7 +39,7 @@ const resolveStage: Stage<BuildContext> = async (): Promise<void> => {
 };
 
 /** Register the default stages in phase order and the finalizers in their fixed order. */
-export function registerDefaultStages(pipeline: Pipeline): Pipeline {
+export function registerDefaultStages(pipeline: Pipeline, target?: import('../targets/config.js').Target): Pipeline {
     pipeline.registerStage('clean', cleanStage, { phase: 'clean' });
     pipeline.registerStage('images', imagesStage, { phase: 'prepare' });
     pipeline.registerStage('assets', assetsStage, { phase: 'prepare' });
@@ -48,6 +48,9 @@ export function registerDefaultStages(pipeline: Pipeline): Pipeline {
     pipeline.registerStage('js', jsStage, { phase: 'render' });
     pipeline.registerStage('resolve', resolveStage, { phase: 'resolve' });
     pipeline.registerStage('html', htmlStage, { phase: 'emit' });
+    if (target?.output) {
+        return pipeline;
+    }
     // `.htaccess` is part of the artifact, so it precedes the manifest scan;
     // nginx.conf goes to the build directory and comes last.
     pipeline.registerFinalizer('compression', compressionStage);

@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { bundle as lightningBundle, transform as lightningTransform } from 'lightningcss';
-import type { Image, Url } from 'lightningcss';
+import { bundle as lightningBundle, bundleAsync, transform as lightningTransform } from 'lightningcss';
+import type { Image, Url, Visitor } from 'lightningcss';
 import { assertArtifactPath, resolveBuildFile } from './artifact-path.js';
 import type { Stage, BuildContext } from '../pipeline/pipeline.js';
 import { blockFiles, bundleInputs, writeBundle } from './bundle.js';
@@ -11,6 +11,16 @@ interface CssUrlToken {
     value: string;
     start: number;
     end: number;
+}
+
+function visitImageUrls(image: Image, visit: (url: Url) => void): void {
+    if (image.type === 'url') {
+        visit(image.value);
+    } else if (image.type === 'image-set') {
+        for (const option of image.value.options) {
+            visitImageUrls(option.image, visit);
+        }
+    }
 }
 
 /** Parse real URL values, then edit their source spans to retain unrelated CSS. */
@@ -48,17 +58,7 @@ function cssUrlTokens(css: string): CssUrlToken[] {
             }
         }
     };
-    const collectImage = (image: Image): void => {
-        if (image.type === 'url') {
-            collect(image.value);
-        } else if (image.type === 'image-set') {
-            for (const option of image.value.options) {
-                collectImage(option.image);
-            }
-        }
-    };
-
-    lightningTransform({ filename: 'image-references.css', code: Buffer.from(css), visitor: { Url: collect, Image: collectImage } });
+    lightningTransform({ filename: 'image-references.css', code: Buffer.from(css), visitor: { Url: collect, Image: image => visitImageUrls(image, collect) } });
 
     return [...tokens.values()].sort((left, right) => right.start - left.start);
 }
@@ -90,9 +90,70 @@ function cssUrl(value: string): string {
     return `url("${cssString(value)}")`;
 }
 
+function normalizeUrl(authored: string): string {
+    return authored.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').replace(/[\t\n\r]/g, '');
+}
+
+// Visit individual strings: returning a whole unparsed function can break var() deserialization.
+// A var() fallback inherits its surrounding function, but type() and gradients have their own strings.
+function imageSetStrings(visit: (value: string) => string | void): Visitor<never> {
+    const functions: string[] = [];
+
+    return {
+        Function(fn) { functions.push(fn.name); },
+        FunctionExit() { functions.pop(); },
+        Token: {
+            string(token) {
+                if (!/^(?:-webkit-)?image-set$/i.test(functions.at(-1) ?? '')) {
+                    return undefined;
+                }
+                const value = visit(token.value);
+
+                return value === undefined ? undefined : { type: 'token', value: { type: 'string', value } };
+            },
+        },
+    };
+}
+
+function rewriteStaticCss(css: string, replace: (value: string) => string): string {
+    const result = lightningTransform({ filename: 'static.css', code: Buffer.from(css), visitor: {
+        Url: url => ({ ...url, url: replace(url.url) }),
+        Image(image) {
+            if (image.type === 'image-set') {
+                visitImageUrls(image, url => { url.url = replace(url.url); });
+
+                return image;
+            }
+
+            return undefined;
+        },
+        ...imageSetStrings(replace),
+    } });
+
+    return result.code.toString();
+}
+
+export function hasInlineUrls(css: string): boolean {
+    let found = false;
+    const mark = (): void => { found = true; };
+    const check = ({ url }: Url): void => {
+        if (!/^(?:#|data:)/i.test(normalizeUrl(url))) {
+            mark();
+        }
+    };
+    lightningTransform({ filename: 'inline.css', code: Buffer.from(css), visitor: {
+        Url: check,
+        Rule: { import: mark },
+        Image: image => visitImageUrls(image, check),
+        ...imageSetStrings(mark),
+    } });
+
+    return found;
+}
+
 export async function processImageReferences(css: string, imageMapping: Record<string, string>): Promise<string> {
     return rewriteCssUrls(css, cssUrlTokens(css), authored => {
-        const original = authored.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').replace(/[\t\n\r]/g, '');
+        const original = normalizeUrl(authored);
         if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(original)) {
             return undefined;
         }
@@ -170,7 +231,46 @@ async function buildBundle(ctx: BuildContext, bundle: string, files: string[], i
     await fs.writeFile(entry, imports);
 
     // Inline imports, add vendor prefixes for the targets and minify in one pass.
-    const bundled = lightningBundle({ filename: entry, minify: true, sourceMap: false, targets: BROWSER_TARGETS, errorRecovery: false });
+    const options = { filename: entry, minify: true, sourceMap: false, targets: BROWSER_TARGETS, errorRecovery: false };
+
+    if (ctx.store.currentTarget?.output) {
+        const levels = bundleInputs(ctx).levels.map(level => path.resolve(ctx.cwd, level));
+        const bundled = await bundleAsync({ ...options, resolver: {
+            async read(file) {
+                const source = await fs.readFile(file, 'utf8');
+                const directory = path.dirname(path.resolve(file));
+
+                return rewriteStaticCss(source, authored => {
+                    const value = normalizeUrl(authored);
+                    if (/^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(value)) {
+                        return authored;
+                    }
+                    const url = value.split(/[?#]/, 1)[0]!;
+                    const name = decodeURIComponent(url);
+                    const destination = path.resolve(directory, name);
+                    const level = !name.startsWith('/') && levels.find(dir => destination.startsWith(dir + path.sep));
+                    const key = level
+                        ? path.relative(level, destination).split(path.sep).join('/')
+                        : name.replace(/^\//, '');
+                    const fallback = path.posix.normalize(name).replace(/^\//, '');
+                    const matches = !Object.hasOwn(imageMapping, key) && !fallback.includes('/')
+                        ? Object.keys(imageMapping).filter(k => path.posix.basename(k) === fallback) : [];
+                    const image = Object.hasOwn(imageMapping, key) ? imageMapping[key]
+                        : Object.hasOwn(imageMapping, fallback) ? imageMapping[fallback]
+                        : matches.length === 1 ? imageMapping[matches[0]!] : undefined;
+
+                    if (!image) {
+                        throw new Error(`Unresolved static CSS URL "${value}" in ${file}`);
+                    }
+
+                    return image + value.slice(url.length);
+                });
+            },
+        } });
+
+        return writeBundle(ctx.outDir, ctx.cwd, 'css', new TextDecoder().decode(bundled.code), files, true);
+    }
+    const bundled = lightningBundle(options);
     let css = new TextDecoder('utf8').decode(bundled.code);
 
     css = await processImageReferences(css, imageMapping);

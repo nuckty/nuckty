@@ -15,6 +15,9 @@
  * @module targets/config
  */
 
+const staticTypes = ['static', 'static-index'] as const;
+export type StaticOutput = { type: typeof staticTypes[number]; basePath?: string };
+
 /** One build target. */
 export interface Target {
     /** Target name (the key in `targets`). */
@@ -29,6 +32,7 @@ export interface Target {
     host?: string;
     /** Group key — targets sharing a group are language siblings for hreflang. */
     group?: string;
+    output?: StaticOutput;
     /** Consumer-owned data passed unchanged to the document handler. */
     data?: Record<string, unknown>;
 }
@@ -134,7 +138,7 @@ export function resolveAlternates(
         }
         const title = page?.title ?? '';
         out.set(s.lang!, {
-            url: `https://${s.host}${route}`,
+            url: `https://${s.host}${publicationPath(s, route)}`,
             title,
             host: s.host!,
         });
@@ -143,5 +147,35 @@ export function resolveAlternates(
 }
 
 function withName(name: string, t: Omit<Target, 'name'>): Target {
+    const output = t.output;
+
+    if (output !== undefined) {
+        const base = output?.basePath === undefined ? '/' : output.basePath;
+        if (!output || !staticTypes.includes(output.type) || Object.keys(output).some(key => !['type', 'basePath'].includes(key))
+            || typeof base !== 'string' || !/^\/(?:[^/]+\/)*$/.test(base) || /[\\?#\s\x00-\x1f]/.test(base)
+            || base.split('/').some(unsafeSegment)) {
+            throw new Error(`nuckty: invalid output or output.basePath for target "${name}"`);
+        }
+    }
+
     return { ...t, name };
+}
+
+function unsafeSegment(segment: string): boolean {
+    try {
+        const decoded = decodeURIComponent(segment);
+
+        return decoded === '.' || decoded === '..' || /[\\/\x00-\x1f]/.test(decoded);
+    } catch {
+        return true;
+    }
+}
+
+export function publicationPath(target: Target, route: string): string {
+    if (!target.output) {
+        return route;
+    }
+    const base = target.output.basePath ?? '/';
+
+    return base + (route === '/' ? '' : route === '/404' ? '404.html' : route.slice(1) + '/');
 }

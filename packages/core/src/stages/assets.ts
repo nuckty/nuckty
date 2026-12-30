@@ -107,7 +107,8 @@ async function findAssetFiles(dirPath: string): Promise<AssetFile[]> {
 }
 
 /** Copy static config file (robots.txt) from config/ into site/. */
-async function copyConfigFiles(configDir: string, siteDir: string): Promise<void> {
+async function copyConfigFiles(configDir: string, siteDir: string): Promise<string[]> {
+    const copied: string[] = [];
     await fs.mkdir(siteDir, { recursive: true });
     for (const filename of CONFIG_FILES) {
         const sourcePath = path.join(configDir, filename);
@@ -123,11 +124,14 @@ async function copyConfigFiles(configDir: string, siteDir: string): Promise<void
         }
         try {
             await fs.copyFile(sourcePath, destPath);
+            copied.push(filename);
         } catch (error) {
             await fs.rm(destPath, { force: true });
             throw error;
         }
     }
+
+    return copied;
 }
 
 /**
@@ -214,7 +218,10 @@ export const assetsStage: Stage<BuildContext> = async (ctx: BuildContext): Promi
     ctx.store.videoHash = videoHash;
 
     // Copy static config files.
-    await copyConfigFiles(configDir, ctx.outDir);
+    const copied = await copyConfigFiles(configDir, ctx.outDir);
+    if (ctx.store.currentTarget?.output) {
+        ctx.store.configFiles = copied;
+    }
 
     ctx.store.assetRepos = { available, missing };
 };

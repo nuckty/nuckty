@@ -30,7 +30,7 @@ async function buildBundle(ctx: BuildContext, bundle: string, files: string[]): 
         throw new Error(`nuckty: js stage — bundling "${bundle}" failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
 
-    return writeBundle(ctx.outDir, ctx.cwd, 'js', js, files);
+    return writeBundle(ctx.outDir, ctx.cwd, 'js', js, files, Boolean(ctx.store.currentTarget?.output));
 }
 
 /** JS stage. Builds every configured bundle with scripts and stores the per-bundle hash map in `ctx.store.jsHash`. */

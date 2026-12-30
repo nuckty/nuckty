@@ -12,7 +12,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, writeFile, rm, readFile, access, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, writeFile, rm, readFile, access, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { runBuild } from './helpers/build.js';
@@ -223,3 +223,192 @@ test('runBuild rejects an empty loaded target set before cleanup', async () => {
         await rm(dir, { recursive: true, force: true });
     }
 });
+
+test('mixed output resolves imported CSS before merging, preserves variants and validates hashes', async () => {
+    const dir = await makeConsumer();
+    const out = path.join(dir, 'pages');
+    const write = (file: string, body: string) => writeFile(path.join(dir, file), body);
+    try {
+        await write('config/config-nuckty.ts', `export default { targets: {
+            main: { configDir: 'config', outDir: 'site' },
+            pages: { configDir: 'config', outDir: 'pages', host: 'example.org', output: { type: 'static' } }
+        }, ext: ['./ext/doc.mjs'] };`);
+        await write('config/sitemap.yml', 'sitemap:\n  - Home [/, index.md]\n  - Intro [/a/b, intro.md]\n  - Error [/404, 404.md]\n');
+        await write('content/intro.md', '# Intro\n\n[Home](index.md)\n\n![image](x.png)\n');
+        await write('content/404.md', '# Missing\n');
+        await write('content/index.md', '[Intro](intro.md?q#intro)\n');
+        await write('config/robots.txt', 'User-agent: *');
+        await write('content/x.png', 'original');
+        await write('content/x.avif', 'variant');
+        await write('blocks/page/page.js', 'document.title = "Ready";');
+        await write('blocks/page/page.css', '@import "./sub/style.css"; .one{background:url(./x.svg?q#icon)}');
+        await mkdir(path.join(dir, 'blocks/page/sub'));
+        await write('blocks/page/sub/style.css', '.two{background:url(./x.svg)}');
+        for (const name of ['page', 'page/sub']) {
+            await write(`blocks/${name}/x.svg`, `<svg>${name}</svg>`);
+        }
+        await runBuild({ command: 'build', target: 'pages', cwd: dir });
+        const names = await readdir(out);
+        const css = await readFile(path.join(out, names.find(name => name.endsWith('.css'))!), 'utf8');
+        const images = names.filter(name => name.endsWith('.svg'));
+        assert.equal(images.length, 2);
+        assert.ok(images.every(name => css.includes(name)));
+        for (const name of images) {
+            const body = await readFile(path.join(out, name), 'utf8');
+            const expected = createHash('md5').update(body).digest('hex').slice(0, 16);
+            assert.equal(name, `${expected}.svg`);
+            assert.ok(css.includes(`${name}?q#icon`) === (body === '<svg>page</svg>'));
+        }
+        assert.ok(css.includes('?q#icon'));
+        const image = names.find(name => name.endsWith('.png'))!;
+        assert.equal(await readFile(path.join(out, image.replace('.png', '.avif')), 'utf8'), 'variant');
+        assert.ok((await readFile(path.join(out, 'a/b/index.html'), 'utf8')).includes(`../../${image}`));
+        assert.match(await readFile(path.join(out, 'index.html'), 'utf8'), /a\/b\/\?q#intro/);
+        assert.ok(!names.includes('manifest.json'));
+        await write('blocks/page/page.css', '.one{background:url(missing.png)}');
+        await assert.rejects(runBuild({ command: 'build', target: 'pages', cwd: dir }), /missing.png/);
+    } finally {
+        await rm(dir, { recursive: true, force: true });
+    }
+});
+
+test('both portable bundles hash image-set strings in custom properties and var fallbacks', async t => {
+    const dir = await makeConsumer();
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const svg = '<svg><title>mark</title></svg>';
+    const hash = createHash('md5').update(svg).digest('hex').slice(0, 16);
+    await writeFile(path.join(dir, 'config/config-nuckty.ts'), `export default { targets: {
+        pages: { configDir: 'config', outDir: 'pages', output: { type: 'static' } },
+        disk: { configDir: 'config', outDir: 'disk', output: { type: 'static-index' } }
+    }, ext: ['./ext/doc.mjs'] };`);
+    await writeFile(path.join(dir, 'blocks/page/mark.svg'), svg);
+    await writeFile(path.join(dir, 'blocks/page/page.css'), `body{--bg:image-set("./mark.svg" 1x);background-image:var(--bg)}
+        p{background-image:var(--bg,image-set("./mark.svg" 1x,linear-gradient(red,blue) 2x))}`);
+    await runBuild({ command: 'build', cwd: dir });
+    for (const name of ['pages', 'disk']) {
+        const out = path.join(dir, name);
+        const file = (await readdir(out)).find(filename => filename.endsWith('.css'))!;
+        const css = await readFile(path.join(out, file), 'utf8');
+        assert.equal(css.split(`${hash}.svg`).length, 3, css);
+        assert.doesNotMatch(css, /mark\.svg/);
+        assert.match(css, /linear-gradient/);
+        assert.equal(await readFile(path.join(out, `${hash}.svg`), 'utf8'), svg);
+    }
+});
+
+test('a server-only hook on the last target rejects before cleaning the first', async () => {
+    const dir = await makeConsumer();
+    try {
+        await mkdir(path.join(dir, 'site'));
+        await writeFile(path.join(dir, 'site/keep'), 'keep');
+        await writeFile(path.join(dir, 'config/config-nuckty.ts'), `export default { targets: {
+            old: { configDir: 'config', outDir: 'site' },
+            pages: { configDir: 'config', outDir: 'pages', output: { type: 'static' } }
+        }, ext: ['./ext/doc.mjs'] };`);
+        await writeFile(path.join(dir, 'ext/doc.mjs'), `export function register(env) { env.pipeline.after('compression', () => {}); }`);
+        await assert.rejects(runBuild({ command: 'build', cwd: dir }), /compression/);
+        assert.equal(await readFile(path.join(dir, 'site/keep'), 'utf8'), 'keep');
+    } finally {
+        await rm(dir, { recursive: true, force: true });
+    }
+});
+
+for (const [name, change, message] of [
+    ['extra file', `writeFile(join(ctx.outDir, 'manifest.json'), '{}')`, /Unexpected static artifact/],
+    ['deleted page', `unlink(join(ctx.outDir, 'index.html'))`, /Missing static artifacts/],
+    ['changed page', `writeFile(join(ctx.outDir, 'index.html'), 'broken')`, /hash mismatch/],
+    ['changed video', `writeFile(join(ctx.outDir, ctx.store.videoHash['film.mp4']), 'broken')`, /hash mismatch/],
+    ['changed image', `writeFile(join(ctx.outDir, ctx.store.imageMapping['x.png']), 'broken')`, /hash mismatch/],
+] as const) {
+    test(`static integrity rejects ${name} after emit`, async () => {
+        const dir = await makeConsumer();
+        try {
+            await writeFile(path.join(dir, 'config/config-nuckty.ts'), `export default { targets: {
+                pages: { configDir: 'config', outDir: 'pages', output: { type: 'static' } }
+            }, ext: ['./ext/doc.mjs', './ext/change.mjs'] };`);
+            await mkdir(path.join(dir, 'external/movies'), { recursive: true });
+            await writeFile(path.join(dir, 'external/movies/film.mp4'), 'original');
+            await writeFile(path.join(dir, 'content/x.png'), 'source');
+            await writeFile(path.join(dir, 'ext/change.mjs'), `import { writeFile, unlink } from 'node:fs/promises';
+                import { join } from 'node:path';
+                export function register(env) { env.pipeline.after('html', ctx => ${change}); }`);
+            await assert.rejects(runBuild({ command: 'build', cwd: dir }), message);
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+        }
+    });
+}
+
+for (const type of ['static', 'static-index'] as const) {
+    test(`${type} preserves variables and hashes URL and string candidates in image-set`, async t => {
+        const dir = await makeConsumer();
+        t.after(() => rm(dir, { recursive: true, force: true }));
+        const svg = '<svg><title>mark</title></svg>';
+        const image = `${createHash('md5').update(svg).digest('hex').slice(0, 16)}.svg`;
+        await writeFile(path.join(dir, 'config/config-nuckty.ts'), `export default { targets: {
+            pages: { configDir: 'config', outDir: 'pages', output: { type: '${type}' } }
+        }, ext: ['./ext/doc.mjs'] };`);
+        await writeFile(path.join(dir, 'blocks/page/mark.svg'), svg);
+        await writeFile(path.join(dir, 'blocks/page/page.css'), `body{--bg:url(./mark.svg);background-image:image-set(var(--bg) 1x)}
+            p{--c:red;background-image:image-set(linear-gradient(var(--c),blue) 1x)}
+            a{--dpi:1x;background-image:image-set(url(./mark.svg#scale) var(--dpi))}
+            b{background-image:image-set(var(--bg) 1x,"./mark.svg#mixed" type("image/svg+xml") 2x)}
+            i{background-image:-webkit-image-set(var(--missing,"./mark.svg#fallback") 1x)}
+            em{content:"./literal.svg"}`);
+        await runBuild({ command: 'build', cwd: dir });
+        const out = path.join(dir, 'pages');
+        const file = (await readdir(out)).find(filename => filename.endsWith('.css'))!;
+        const css = await readFile(path.join(out, file), 'utf8');
+
+        assert.doesNotMatch(css, /mark\.svg/);
+        for (const part of [`url(${image})`, `${image}#scale`, `${image}#mixed`, `${image}#fallback`, 'image-set(var(--bg) 1x)',
+            'linear-gradient(var(--c)', 'var(--dpi)', 'image/svg+xml', './literal.svg']) {
+            assert.ok(css.includes(part), css);
+        }
+        assert.equal(await readFile(path.join(out, image), 'utf8'), svg);
+    });
+
+    test(`${type} resolves normalized imported CSS against its own level before basename fallback`, async () => {
+        const dir = await makeConsumer();
+        const write = (file: string, text: string) => writeFile(path.join(dir, file), text);
+        try {
+            await write('config/config-nuckty.ts', `export default { targets: {
+                pages: { configDir: 'config', outDir: 'pages', output: { type: '${type}' } }
+            }, ext: ['./ext/doc.mjs'] };`);
+            await mkdir(path.join(dir, 'content/themes'));
+            await write('blocks/page/page.css', '@import "../../content/themes/theme.css";');
+            await write('content/themes/theme.css', '.a{background:url(./x.svg)}');
+            await write('content/x.svg', '<svg>wrong</svg>');
+            const bytes = '<svg>correct</svg>';
+            const name = `${createHash('md5').update(bytes).digest('hex').slice(0, 16)}.svg`;
+            await write('content/themes/x.svg', bytes);
+            const out = path.join(dir, 'pages');
+            const build = async () => {
+                await runBuild({ command: 'build', target: 'pages', cwd: dir });
+                const file = (await readdir(out)).find(item => item.endsWith('.css'))!;
+                const css = await readFile(path.join(out, file), 'utf8');
+                assert.ok(css.includes(name), css);
+                assert.equal(await readFile(path.join(out, name), 'utf8'), bytes);
+
+                return css;
+            };
+            await build();
+            await write('content/themes/theme.css', '.a{background:url(" \u0001./x.\tsvg?q=%20 ")}.b{background:url(" https://example.org/a%20b.svg ")}');
+            const css = await build();
+            assert.ok(css.includes(`${name}?q=%20`));
+            assert.ok(css.includes('https://example.org/a%20b.svg'));
+
+            const block = '<svg>block</svg>';
+            const blockName = `${createHash('md5').update(block).digest('hex').slice(0, 16)}.svg`;
+            await write('blocks/page/x.svg', block);
+            await write('blocks/page/page.css', '@import "../../content/themes/theme.css"; .a{background:url(../../content/themes/x.svg?q#theme)}');
+            await write('content/themes/theme.css', '.b{background:url(../../blocks/page/x.svg#block)}');
+            const crossLevel = await build();
+            assert.ok(crossLevel.includes(`${name}?q#theme`), crossLevel);
+            assert.ok(crossLevel.includes(`${blockName}#block`), crossLevel);
+            assert.equal(await readFile(path.join(out, blockName), 'utf8'), block);
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+        }
+    });
+}

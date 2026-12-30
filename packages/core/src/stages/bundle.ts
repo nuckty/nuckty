@@ -47,10 +47,10 @@ export async function blockFiles(root: string, levels: string[], entities: strin
 }
 
 /** Publish `content` as `<outDir>/<extension>/<hash>.<extension>` and return its entry. */
-export async function writeBundle(outDir: string, root: string, extension: 'css' | 'js', content: string, sources: string[]): Promise<BundleHashEntry> {
+export async function writeBundle(outDir: string, root: string, extension: 'css' | 'js', content: string, sources: string[], portable = false): Promise<BundleHashEntry> {
     const hash = generateHash(content);
     const filename = `${hash}.${extension}`;
-    const directory = path.join(outDir, extension);
+    const directory = portable ? outDir : path.join(outDir, extension);
 
     await assertArtifactPath(outDir, path.join(directory, filename));
     await fs.mkdir(directory, { recursive: true });
