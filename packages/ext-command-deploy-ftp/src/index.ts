@@ -64,6 +64,9 @@ export function resolveOutDir(
     cwd: string,
 ): string {
     const t = resolveTarget({ ...config, targets: config.targets ?? {} }, target);
+    if (t.output) {
+        throw new Error('deploy-ftp does not support static output');
+    }
     if (typeof t.outDir !== 'string' || t.outDir.trim() === '') {
         throw new Error(`target "${t.name}" must declare a nonempty outDir`);
     }

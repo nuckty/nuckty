@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import type { Writable } from 'node:stream';
 import type { AccessOptions } from 'basic-ftp';
 import { NucktyEnv, validateCommandArgs, type CommandArgs } from '@nuckty/core';
-import { deployFtp, register } from '../index.js';
+import { deployFtp, register, resolveOutDir } from '../index.js';
 import { ftpDeploy, loadAuthConfig, type FtpTransport, type Manifest } from '../ftp.js';
 
 const auth = { host: 'fixture.invalid', user: 'fixture', password: 'fixture', port: 21,
@@ -475,4 +475,10 @@ test('force re-uploads but keeps the mass-deletion guard; only allowMassDelete l
         await deploy(dir, server, { allowMassDelete: true });
         assert.ok(mutations(server).includes('remove:orphan'));
     });
+});
+
+test('static targets cannot use FTP deployment', () => {
+    assert.throws(() => resolveOutDir({ targets: {
+        pages: { configDir: 'config', outDir: 'site', output: { type: 'static' } },
+    } }, 'pages', '.'), /static/);
 });
