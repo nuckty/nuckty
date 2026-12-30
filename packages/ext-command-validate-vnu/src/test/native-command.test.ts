@@ -81,6 +81,7 @@ test('native validate command checks nested HTML, rejects changed invalid conten
         const first = await capture(() => handler(selectedArgs));
         assert.equal(first.status, 0, first.output);
         assert.match(first.output, /1 passed, 0 failed, 0 cached/);
+        selectedArgs.config.targets['chosen']!.output = { type: 'static' };
         const cached = await capture(() => handler(selectedArgs));
         assert.equal(cached.status, 0, cached.output);
         assert.match(cached.output, /1 passed, 0 failed, 1 cached/);

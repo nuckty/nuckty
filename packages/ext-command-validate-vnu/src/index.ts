@@ -308,18 +308,17 @@ async function validate(args: CommandArgs): Promise<number> {
     }
 
     // Resolve the target like build and serve; an unknown name fails before validation.
-    let outDir: string;
+    let htmlDir: string;
     let targetName: string;
     try {
         const { resolveTarget } = await import('@nuckty/core');
         const target = resolveTarget(args.config, args.positional[0]);
         targetName = target.name;
-        outDir = path.join(args.cwd, target.outDir);
+        htmlDir = path.join(args.cwd, target.outDir, target.output ? '' : 'html');
     } catch (e) {
         process.stderr.write(`nuckty: ${(e as Error).message}\n`);
         return 1;
     }
-    const htmlDir = path.join(outDir, 'html');
     let files: string[];
     try {
         files = await findHtmlFiles(htmlDir, []);
