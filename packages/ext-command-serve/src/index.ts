@@ -2,7 +2,8 @@ import { execFile, spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import type { NucktyEnv, CommandArgs } from '@nuckty/core';
+import { serveStatic, stopStatic } from './static.js';
+import type { NucktyEnv, CommandArgs, Target } from '@nuckty/core';
 
 /** Runtime directory of one target's preview: configuration, PID and logs. Build cleanup preserves `.build/serve/`. */
 export function runtimeDirFor(cwd: string, target: string): string {
@@ -23,6 +24,9 @@ export async function serve(args: CommandArgs, runtime: {
 
         const { resolveTarget, generateNginxConfig, assertArtifactPath } = await import('@nuckty/core');
         const target = resolveTarget(args.config, args.positional[0]);
+        if (target.output) {
+            return await serveStatic(args.cwd, target, port);
+        }
         const outDir = path.resolve(args.cwd, target.outDir);
         await fs.access(path.join(outDir, 'html'));
         const consumerRoot = await fs.realpath(args.cwd);
@@ -61,20 +65,27 @@ export async function serve(args: CommandArgs, runtime: {
 
 /** `nuckty stop [target]` stops the preview of one target, or of every target without an argument. */
 export async function stop(args: CommandArgs, options: StopOptions = {}): Promise<number> {
-    let targets: string[];
+    let targets: Target[];
 
     try {
         const { resolveTarget, allTargets } = await import('@nuckty/core');
         targets = args.positional[0] === undefined
-            ? allTargets(args.config).map((target) => target.name)
-            : [resolveTarget(args.config, args.positional[0]).name];
+            ? allTargets(args.config)
+            : [resolveTarget(args.config, args.positional[0])];
     } catch (error) {
         process.stderr.write(`nuckty: stop failed: ${(error as Error).message}\n`);
         return 1;
     }
     let failed = false;
 
-    for (const target of targets) {
+    for (const selected of targets) {
+        const target = selected.name;
+        // The target may have changed output formats since the preview started.
+        if (!await stopStatic(args.cwd, target).catch(() => false)) {
+            process.stderr.write(`nuckty: could not stop static preview of "${target}"\n`);
+            failed = true;
+            continue;
+        }
         const result = await killNginxByPid({
             ...options,
             pidFile: path.join(runtimeDirFor(args.cwd, target), 'nginx.pid'),

@@ -62,7 +62,7 @@ for (const outcome of ['success', 'error', 'denied', 'unrelated', 'reused', 'inv
     });
 }
 
-for (const mode of ['selected', 'unknown', 'invalid-port', 'default', 'spawn-error'] as const) {
+for (const mode of ['static', 'selected', 'unknown', 'invalid-port', 'default', 'spawn-error'] as const) {
     test(`serve command: ${mode}`, async () => {
         const cwd = await mkdtemp(path.join(tmpdir(), 'nuckty-serve-start-'));
         const stderr = process.stderr.write;
@@ -79,6 +79,9 @@ for (const mode of ['selected', 'unknown', 'invalid-port', 'default', 'spawn-err
                 positional: mode === 'default' ? [] : [mode === 'unknown' ? 'typo' : 'chosen'],
                 flags: { port: mode === 'invalid-port' ? '0' : '8765' },
             };
+            if (mode === 'static') {
+                args.config.targets['chosen']!.output = { type: 'static' };
+            }
             const target = mode === 'default' ? 'first' : 'chosen';
             let launched = false;
             let resolvedNginx = false;
@@ -93,7 +96,7 @@ for (const mode of ['selected', 'unknown', 'invalid-port', 'default', 'spawn-err
                 resolveNginx: async () => { resolvedNginx = true; return '/owned/fixture/nginx'; },
                 spawn: fakeSpawn,
             });
-            const rejected = ['unknown', 'invalid-port'].includes(mode);
+            const rejected = ['unknown', 'invalid-port', 'static'].includes(mode);
             assert.equal(result, rejected || mode === 'spawn-error' ? 1 : 0);
             assert.equal(launched, !rejected);
             assert.equal(resolvedNginx, !rejected);
