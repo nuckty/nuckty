@@ -5,6 +5,7 @@
 - Set `output.type` to `static` for HTTP hosting with directory indexes or `static-index` to open pages from disk. Both formats use relative links, hashed assets and a standalone `404.html` for the `/404` route. Omit `output` to keep the existing server layout.
 - `serve` previews portable targets on Node.js without nginx. `basePath` sets the preview prefix and the paths in canonical and alternate URLs. `validate` checks nested pages. `deploy-ftp` rejects portable targets.
 - Both portable formats resolve quoted `image-set()` paths in custom properties and `var()` fallbacks. The standalone 404 check covers SVG paint URLs, iframe `srcdoc` and live elements inside `pre` and `code`. Escaped examples stay literal.
+- `@nuckty/ext-command-validate-vnu` now uses `vnu-jar` `26.12.22`, which fixes GHSA-h42g-x9f9-rgvr.
 - Updated `parse5` and `basic-ftp` and restored missing platform packages for clean installs from the repository lockfile.
 
 ## 1.0.0-rc.5
