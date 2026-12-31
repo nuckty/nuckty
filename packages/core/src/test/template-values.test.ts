@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBlockFor } from '../bem/api.js';
@@ -205,4 +206,66 @@ test('static content preserves application instances including collection subcla
     } });
     assert.match(render({ block: 'report' }, { templates }), /<article class=report__child>/);
     assert.equal(constructions, 1);
+});
+
+test('foreign static data is isolated after both successful and failed next calls', () => {
+    const templates = new Templates();
+    const block = createBlockFor(templates);
+    const attrs = runInNewContext(`({ role: 'note' })`);
+    const props = runInNewContext(`(() => {
+        const key = Object.create(null);
+        const items = new Set([key]);
+        const map = new Map([[key, items]]);
+        items.add(map);
+        const nested = [map, items, key];
+        return { nested, date: new Date(0), pattern: /a/g, opaque: new class extends Map {} };
+    })()`);
+
+    block('card')({ attrs, content: { block: 'child', props } });
+    block('card')({ attrs(node, next) {
+        const data = next()!;
+
+        if (node.props?.['update']) {
+            data['title'] = 'Alpha';
+
+            if (node.props['fail']) {
+                throw new Error('bad card');
+            }
+        }
+
+        return data;
+    } });
+    block('child')({ content(node) {
+        const copy = node.props as typeof props;
+        const [map, items, key] = copy.nested;
+        assert.notEqual(copy.nested, props.nested);
+        assert.equal(copy.opaque, props.opaque);
+        assert.equal(Object.getPrototypeOf(key), null);
+        assert.equal(map.get(key), items);
+        assert(items.has(key) && items.has(map));
+        assert.equal(copy.date.getTime(), 0);
+        assert.equal(copy.pattern.lastIndex, 0);
+        assert.equal(key.updated, undefined);
+        key.updated = true;
+        items.clear();
+        map.clear();
+        copy.date.setTime(1);
+        copy.pattern.lastIndex++;
+
+        return 'ok';
+    } });
+    const fresh = () => render({ block: 'card' }, { templates });
+    const before = fresh();
+
+    for (const fail of [false, true]) {
+        const update = () => render({ block: 'card', props: { update: true, fail } }, { templates });
+
+        if (fail) {
+            assert.throws(update, /bad card/);
+        } else {
+            assert.match(update(), /title=Alpha/);
+        }
+        assert.equal(fresh(), before);
+        assert.equal(attrs.title, undefined);
+    }
 });

@@ -141,6 +141,20 @@ function resolveNode(
     return { ...finalNode, content };
 }
 
+// Intrinsics in another realm have different identities but the same native source.
+// Inspect the direct prototype only: a subclass can carry private state.
+function builtIn<T extends object>(value: object, type: { prototype: T }): value is T {
+    const proto = Object.getPrototypeOf(value);
+
+    if (proto === type.prototype) {
+        return true;
+    }
+    const ctor = Object.getOwnPropertyDescriptor(proto, 'constructor')?.value;
+
+    return typeof ctor === 'function' && ctor.prototype === proto &&
+        Function.prototype.toString.call(ctor) === Function.prototype.toString.call(type);
+}
+
 /** Static modes are reused across nodes. Copy data, not opaque application instances or callbacks. */
 function copyData(value: unknown, seen: Map<object, unknown>): unknown {
     if (!value || typeof value !== 'object') {
@@ -150,45 +164,45 @@ function copyData(value: unknown, seen: Map<object, unknown>): unknown {
         return seen.get(value);
     }
     const proto = Object.getPrototypeOf(value);
+    let copy: object;
 
-    if (proto === Map.prototype && value instanceof Map) {
-        const copy = new Map();
+    if (proto === null || proto === Object.prototype) {
+        copy = Object.create(proto);
+    } else if (Array.isArray(value) && builtIn(value, Array)) {
+        copy = [];
+    } else if (builtIn(value, Map)) {
+        const map = new Map();
+        copy = map;
         seen.set(value, copy);
-        for (const [key, item] of value) {
-            copy.set(copyData(key, seen), copyData(item, seen));
+        for (const [key, item] of Map.prototype.entries.call(value)) {
+            map.set(copyData(key, seen), copyData(item, seen));
         }
-
-        return copy;
-    }
-    if (proto === Set.prototype && value instanceof Set) {
-        const copy = new Set();
+    } else if (builtIn(value, Set)) {
+        const set = new Set();
+        copy = set;
         seen.set(value, copy);
-        for (const item of value) {
-            copy.add(copyData(item, seen));
+        for (const item of Set.prototype.values.call(value)) {
+            set.add(copyData(item, seen));
         }
-
-        return copy;
-    }
-    if ((proto === Date.prototype && value instanceof Date) || (proto === RegExp.prototype && value instanceof RegExp)) {
-        const copy = value instanceof Date ? new Date(value) : new RegExp(value);
-
-        if (copy instanceof RegExp && value instanceof RegExp) {
-            copy.lastIndex = value.lastIndex;
-        }
-        seen.set(value, copy);
-
-        return copy;
-    }
-    if (proto !== Array.prototype && proto !== Object.prototype && proto !== null) {
+    } else if (builtIn(value, Date)) {
+        copy = new Date(Date.prototype.getTime.call(value));
+    } else if (builtIn(value, RegExp)) {
+        copy = new RegExp(value);
+    } else if (builtIn(value, Object)) {
+        copy = Object.create(proto);
+    } else {
         return value;
     }
-    const copy = Array.isArray(value) ? [] : Object.create(proto);
+    if (Object.getPrototypeOf(copy) !== proto) {
+        Object.setPrototypeOf(copy, proto);
+    }
     seen.set(value, copy);
     for (const key of Reflect.ownKeys(value)) {
         const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
 
-        if (Array.isArray(value) && key === 'length') {
-            copy.length = value.length;
+        if (Object.getOwnPropertyDescriptor(copy, key)?.configurable === false) {
+            // Array length and RegExp lastIndex are non-configurable.
+            Object.defineProperty(copy, key, { value: copyData(descriptor.value, seen) });
         } else if ('value' in descriptor) {
             Object.defineProperty(copy, key, {
                 ...descriptor, value: copyData(descriptor.value, seen), writable: true, configurable: true,
