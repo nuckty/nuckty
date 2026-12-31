@@ -391,15 +391,19 @@ test('one plan and document builder match static HTML, bundles and compressed by
     export function register(env) { env.document.register(({ assets }) => makeDocument({ title: 'A & B' }, assets)); }`);
     await write('blocks/report/report.bemdecl.js', "module.exports = ['report'];");
     await write('blocks/report/report.css', '.report { color: blue }');
-    await write('blocks/report/my tag.ts', `export const tag = 'main';`);
+    await write('blocks/report/my tag.ts', `import { createRequire as require } from 'node:module';
+        const createNodeRequire = require(import.meta.url);
+        export const tag = createNodeRequire('node:path').basename('/main');`);
     await write('blocks/report/role.ts', `export const role = 'wrong';`);
     await write('blocks/report/role.js', `exports.role = require('node:path').basename('/note');`);
     await write('blocks/report/report.nu.ts', `import { block } from '@nuckty/core';
+        import { createRequire as createNodeRequire } from 'node:module';
         import { tag } from './my%20tag.js';
         import { role } from './role.js';
+        const require = createNodeRequire(import.meta.url);
         export default async function templates() {
             await Promise.resolve();
-            block('report')({ tag, attrs: { role } });
+            block('report')({ tag, attrs: { role: require('node:path').basename(role) } });
             queueMicrotask(() => {
                 try { block('report')({ tag: 'strong' }); } catch {}
             });

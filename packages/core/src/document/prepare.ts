@@ -172,8 +172,8 @@ export async function prepareTemplates(plan: DocumentPlan, privateDir: string): 
             contents: ["import { registerTemplateModule } from '@nuckty/core/runtime';", ...imports, 'export default async function register() {', ...calls, '}'].join('\n'),
             resolveDir: plan.cwd,
         },
-        // Bundled CommonJS helpers still need require for external Node built-ins.
-        banner: { js: `import { createRequire as createNodeRequire } from 'node:module'; const require = createNodeRequire(import.meta.url);` },
+        // esbuild reserves require for CommonJS, but cannot rename other banner bindings.
+        banner: { js: `const require = (await import('node:module')).createRequire(import.meta.url);` },
         bundle: true,
         write: false,
         format: 'esm',
