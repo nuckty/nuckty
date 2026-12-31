@@ -11,3 +11,7 @@
 - [x] 2.3 Check an installed archive in fresh processes and update both language editions.
 - [x] 2.4 Keep first synchronous calls safe during stage loading and test the packed graph in the default suite.
 - [x] 2.5 Isolate the synchronous parser, retain shared sitemap plugins, ship notices and test extension imports against the archive.
+
+## 3. Node.js support
+
+- [x] 3.1 Align the Node.js floor across packages and check the archive at both minimum versions and on Node 26.

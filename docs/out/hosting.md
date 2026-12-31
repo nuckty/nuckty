@@ -50,7 +50,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: '^24.12.0'
       - run: npm ci
       - run: npm exec --offline -- nuckty build static
       - uses: actions/upload-pages-artifact@v3

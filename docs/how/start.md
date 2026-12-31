@@ -4,7 +4,7 @@ Download the starter, build a first page and edit its text. Then add pages and b
 
 ## Requirements
 
-Building requires **Node.js 24+**, **npm**, and public npm access for dependencies. Install nginx to preview with `npm run serve`; the build itself does not need it.
+To build the rc.7 starter, use **Node.js 24.x from 24.12.0, 25.x from 25.2.0, or 26 and later**. You also need **npm** and public npm access for dependencies. Install nginx to preview with `npm run serve`; the build itself does not need it.
 
 ## 1. Download the starter
 

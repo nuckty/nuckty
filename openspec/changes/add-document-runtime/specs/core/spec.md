@@ -6,12 +6,16 @@
 ## MODIFIED Requirements
 
 ### Requirement: TypeScript + ESM for Node
-The engine SHALL be authored in strict TypeScript and compiled to ESM in `dist/` for Node >= 24. Consumers SHALL use the built package for static builds or optional server-side document rendering. Static sites need no runtime.
+The engine SHALL be authored in strict TypeScript and compiled to ESM in `dist/` for Node.js `^24.12.0 || >=25.2.0`. Consumers SHALL use the built package for static builds or optional server-side document rendering. Static sites need no runtime.
 
 #### Scenario: Consumer installs the built package
 - **WHEN** a consumer runs `npm install @nuckty/core`
 - **THEN** the package resolves to `dist/` (compiled code under `dist`, plus package metadata, README and license)
 - **AND** the bin points at `dist/bin/nuckty.js` and is available through npm scripts or `npx @nuckty/core` after local installation
+
+#### Scenario: Install the release with strict engine checks
+- **WHEN** a consumer installs any official package with `engine-strict` enabled
+- **THEN** its Node.js range `^24.12.0 || >=25.2.0` excludes 24.11.1, 25.0.0 and 25.1.0 and includes 24.12.0, 25.2.0 and 26.x
 
 ## ADDED Requirements
 

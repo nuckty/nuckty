@@ -35,7 +35,7 @@ Third-party extensions may use any npm name, including their author’s scope; l
 
 ## Requirements
 
-- **Node.js 24+**
+- **Node.js 24.x from 24.12.0, 25.x from 25.2.0, or 26 and later**
 - **npm** or a compatible package manager
 
 The CLI loads TypeScript configuration files itself. A separate TypeScript installation is needed for developing and type-checking packages, not for building a consumer site. Extensions and template modules use ESM.

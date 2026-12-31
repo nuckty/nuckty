@@ -6,7 +6,7 @@
 
 ## Локальная разработка
 
-Нужен Node.js 24+. Выполните `npm ci` и `npm run build` в корне репозитория: демо использует пакеты workspace того же коммита. Русский результат — в `site/`, английский — в `site-en/`. Редактор использует `@nuckty/core/browser` и изолированный iframe.
+Нужен Node.js 24.x начиная с 24.12.0, 25.x начиная с 25.2.0 или 26 и новее. Выполните `npm ci` и `npm run build` в корне репозитория: демо использует пакеты workspace того же коммита. Русский результат — в `site/`, английский — в `site-en/`. Редактор использует `@nuckty/core/browser` и изолированный iframe.
 
 При установленном nginx `npm run serve` запускает демо на `http://localhost:8092`, `npm run stop` останавливает его. Для сайта на `http://localhost:8091` запустите просмотр `nuckty-site`. Английский просмотр: `npm run serve:en`, адрес `http://localhost:8094`; остановка — `npm run stop:en`. Публичные домены — demo.nuckty.ru и demo.nuckty.com; для локальных ссылок между языками и сайтом используйте `npm run build:preview`. Контакт: vitaly@harisov.name.
 

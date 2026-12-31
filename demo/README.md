@@ -6,7 +6,7 @@ The editor and actual gallery/grid samples are available directly on the landing
 
 ## Local development
 
-Requires Node.js 24+. Run `npm ci` and `npm run build` in the repository root: the demo uses the workspace packages of the same commit. Russian output is `site/`; English output is `site-en/`. The browser editor uses `@nuckty/core/browser` and a sandboxed iframe.
+Requires Node.js 24.x from 24.12.0, 25.x from 25.2.0, or 26 and later. Run `npm ci` and `npm run build` in the repository root: the demo uses the workspace packages of the same commit. Russian output is `site/`; English output is `site-en/`. The browser editor uses `@nuckty/core/browser` and a sandboxed iframe.
 
 With nginx installed, `npm run serve` starts the demo at `http://localhost:8092`; `npm run stop` stops it. Start the `nuckty-site` preview for `http://localhost:8091`. Use `npm run serve:en` for English at `http://localhost:8094` and `npm run stop:en` to stop it. Production domains are demo.nuckty.ru and demo.nuckty.com; use `npm run build:preview` for local language/site links. Contact: vitaly@harisov.name.
 

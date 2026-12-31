@@ -20,6 +20,8 @@ nuckty is a static site generator with a BEMJSON template engine and optional ex
 
 ## Development
 
+Requires Node.js 24.x from 24.12.0, 25.x from 25.2.0, or 26 and later.
+
 ```sh
 npm install
 npm run build

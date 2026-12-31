@@ -2,6 +2,7 @@
 
 ## 1.0.0-rc.7
 
+- The core and all official extensions now require Node.js 24.x from 24.12.0, 25.x from 25.2.0, or 26 and later. Earlier 24.x and 25.x versions could fail when `import()` and `require(esm)` loaded a shared dependency concurrently.
 - `@nuckty/core` prepares assets and templates with `resolveDocumentPlan` using the same planning rules as the static build. Call `prepareAssets` and `prepareTemplates` separately or use `prepareDocument` to install a new directory with one rename. The private manifest maps URLs to files and image variants.
 - `createRenderer` from `@nuckty/core` registers templates once. Its `renderDocument` method builds HTML synchronously from a BEMJSON tree. `encode` returns the original bytes or compresses them with Brotli or Gzip. The generated registration module includes `register.d.mts`.
 - Importing the core, rendering a prepared tree and encoding bytes load no third-party packages. `createMarkdown` loads the parser on first use. Both `createMarkdown` and `generateNginxConfig` stay synchronous during builds and asset preparation.
