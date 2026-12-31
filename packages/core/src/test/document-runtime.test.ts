@@ -391,17 +391,26 @@ test('one plan and document builder match static HTML, bundles and compressed by
     export function register(env) { env.document.register(({ assets }) => makeDocument({ title: 'A & B' }, assets)); }`);
     await write('blocks/report/report.bemdecl.js', "module.exports = ['report'];");
     await write('blocks/report/report.css', '.report { color: blue }');
-    await write('blocks/report/tag.ts', `export const tag = 'main';`);
+    await write('blocks/report/my tag.ts', `export const tag = 'main';`);
+    await write('blocks/report/role.ts', `export const role = 'wrong';`);
+    await write('blocks/report/role.js', `exports.role = require('node:path').basename('/note');`);
     await write('blocks/report/report.nu.ts', `import { block } from '@nuckty/core';
-        import { tag } from './tag.js';
-        export default function templates(): void { block('report')({ tag }); }`);
+        import { tag } from './my%20tag.js';
+        import { role } from './role.js';
+        export default async function templates() {
+            await Promise.resolve();
+            block('report')({ tag, attrs: { role } });
+            queueMicrotask(() => {
+                try { block('report')({ tag: 'strong' }); } catch {}
+            });
+        }`);
     const plan = await resolveDocumentPlan({ cwd, target: 'main' });
     const assets = await prepareDocument(plan, { releaseDir: 'build/v1' });
     const { default: register } = await import(path.join(cwd, 'build/v1/private/register.mjs'));
     const { makeDocument } = await import(path.join(cwd, 'document.mjs'));
     const renderer = await createRenderer(register);
     const html = renderer.renderDocument(makeDocument({ title: 'A & B' }, assets));
-    assert.match(html, /<main class=report>A &amp; B<\/main>/);
+    assert.match(html, /<main class=report role=note>A &amp; B<\/main>/);
     execFileSync(process.execPath, ['--no-experimental-strip-types', 'node_modules/@nuckty/core/dist/bin/nuckty.js', 'build', 'main'], { cwd, stdio: 'pipe' });
     const css = `css/${assets.css['report']!.filename}`;
     const read = (file: string) => readFile(path.join(cwd, file));

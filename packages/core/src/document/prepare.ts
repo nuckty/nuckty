@@ -1,7 +1,9 @@
 import { lstatSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { typescriptSibling } from '../bin/loader.js';
 import type { DocumentPlan } from '../build.js';
 import { Templates } from '../bem/templates.js';
 import { NucktyEnv } from '../env/env.js';
@@ -170,6 +172,8 @@ export async function prepareTemplates(plan: DocumentPlan, privateDir: string): 
             contents: ["import { registerTemplateModule } from '@nuckty/core/runtime';", ...imports, 'export default async function register() {', ...calls, '}'].join('\n'),
             resolveDir: plan.cwd,
         },
+        // Bundled CommonJS helpers still need require for external Node built-ins.
+        banner: { js: `import { createRequire as createNodeRequire } from 'node:module'; const require = createNodeRequire(import.meta.url);` },
         bundle: true,
         write: false,
         format: 'esm',
@@ -182,6 +186,15 @@ export async function prepareTemplates(plan: DocumentPlan, privateDir: string): 
                 builder.onResolve({ filter: /^@nuckty\/core(\/runtime)?$/ }, () => ({
                     path: '@nuckty/core/runtime', external: true,
                 }));
+                builder.onResolve({ filter: /^\.\.?\/.*%/ }, args => {
+                    if (args.kind !== 'import-statement' && args.kind !== 'dynamic-import') {
+                        return;
+                    }
+                    const parent = pathToFileURL(args.importer).href;
+                    const url = new URL(typescriptSibling(args.path, parent) ?? args.path, parent);
+
+                    return { path: fileURLToPath(url), suffix: url.search + url.hash };
+                });
             },
         }],
     });
