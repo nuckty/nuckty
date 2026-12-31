@@ -12,6 +12,10 @@ The core SHALL resolve target levels and dependencies once and allow assets and 
 - **THEN** preparation uses the real JavaScript file when present and otherwise resolves the TypeScript sibling as the CLI does
 - **AND** the generated `register.mjs` has a matching `register.d.mts` for strict NodeNext consumers
 
+#### Scenario: Resolve template dependencies
+- **WHEN** an ESM template imports a relative URL with encoded spaces or a CommonJS helper requiring a Node built-in
+- **THEN** the prepared module and the CLI use the same helper and produce the same HTML
+
 #### Scenario: Resolve resources by public URL
 - **WHEN** the application reads `private/document-assets.json`
 - **THEN** version 1 contains `assets` for the document builder and `files` keyed by URL pathname, with a primary `file` and optional `avif` and `webp` paths relative to the resource directory
@@ -38,6 +42,19 @@ The runtime SHALL render one tree with isolated templates and encode bytes using
 #### Scenario: Registration settles
 - **WHEN** registration returns, resolves, throws or rejects
 - **THEN** neither saved selectors nor inherited asynchronous contexts can add declarations afterwards
+
+#### Scenario: Individual module boundaries
+- **WHEN** a callback or a template module returns a native Promise created during the call
+- **THEN** declarations remain possible through multiple awaits and Promise adoption until settlement, but not in later microtasks, even before the loader resumes
+- **AND** both loaders close synchronous modules on return, independently of other modules
+
+#### Scenario: Previously created Promise
+- **WHEN** a callback returns a Promise created before the call
+- **THEN** declaration access ends on return and the loader still awaits that Promise and propagates rejection
+
+#### Scenario: Mutable static modes
+- **WHEN** a template mutates nested BEMJSON data from a static mode through `next()` and returns or throws
+- **THEN** subsequent nodes and renders start from the original declaration in both the CLI and the runtime
 
 #### Scenario: Reuse a renderer after an error
 - **WHEN** a worker renders another tree after a template throws
