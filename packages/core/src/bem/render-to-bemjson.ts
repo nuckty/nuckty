@@ -141,6 +141,60 @@ function resolveNode(
     return { ...finalNode, content };
 }
 
+/** Static modes are reused across nodes. Copy data, not opaque application instances or callbacks. */
+function copyData(value: unknown, seen: Map<object, unknown>): unknown {
+    if (!value || typeof value !== 'object') {
+        return value;
+    }
+    if (seen.has(value)) {
+        return seen.get(value);
+    }
+    if (value instanceof Map) {
+        const copy = new Map();
+        seen.set(value, copy);
+        for (const [key, item] of value) {
+            copy.set(copyData(key, seen), copyData(item, seen));
+        }
+
+        return copy;
+    }
+    if (value instanceof Set) {
+        const copy = new Set();
+        seen.set(value, copy);
+        for (const item of value) {
+            copy.add(copyData(item, seen));
+        }
+
+        return copy;
+    }
+    if (value instanceof Date || value instanceof RegExp) {
+        const copy = value instanceof Date ? new Date(value) : new RegExp(value);
+
+        if (copy instanceof RegExp && value instanceof RegExp) {
+            copy.lastIndex = value.lastIndex;
+        }
+        seen.set(value, copy);
+
+        return copy;
+    }
+    const proto = Object.getPrototypeOf(value);
+
+    if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) {
+        return value;
+    }
+    const copy = Array.isArray(value) ? new Array(value.length) : Object.create(proto);
+    seen.set(value, copy);
+    for (const key of Reflect.ownKeys(value)) {
+        if (Object.prototype.propertyIsEnumerable.call(value, key)) {
+            Object.defineProperty(copy, key, {
+                value: copyData(Reflect.get(value, key), seen), enumerable: true, writable: true, configurable: true,
+            });
+        }
+    }
+
+    return copy;
+}
+
 /** Fold output modes over the matched chain (applyNext semantics). */
 function foldOutputModes(node: BemNode, matched: Template[]): BemNode {
     if (matched.length === 0) {
@@ -169,7 +223,7 @@ function foldOutputModes(node: BemNode, matched: Template[]): BemNode {
             const t = setters[idx]!;
             const fn = t.modes[field];
             if (typeof fn !== 'function') {
-                return fn;
+                return fn && typeof fn === 'object' ? copyData(fn, new Map()) : fn;
             }
             return (fn as (n: BemNode, next: () => unknown) => unknown)(node, () => composeNext(idx - 1));
         };

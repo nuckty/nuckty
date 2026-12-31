@@ -87,3 +87,77 @@ test('wildcard element selectors refine elements without matching block roots', 
     assert.equal(render({ block: 'other' }, { templates: global }), '<div class=other></div>');
     assert.equal(render({ block: 'other', elem: 'item' }, { templates: global }), '<b class=other__item></b>');
 });
+
+test('static output data belongs to one fold even when a stronger mode throws', () => {
+    const templates = new Templates();
+    const block = createBlockFor(templates);
+    const format = () => 'label';
+    const props = { format, missing: undefined, count: 1n, created: new Date(0) };
+    const content = [{ block: 'label', attrs: { role: 'note' }, props }];
+    block('card')({ attrs: { role: 'note' }, content, mix: [{ block: 'base', mods: { active: true } }] });
+    block('card')({
+        attrs(node, next) {
+            const attrs = next()!;
+
+            if (node.props?.['update']) {
+                attrs['title'] = 'Alpha';
+            }
+
+            return attrs;
+        },
+        wrap(node, next) {
+            const card = next();
+            assert(Array.isArray(card.content) && Array.isArray(card.mix));
+            const label = card.content[0] as BemNode;
+            assert.deepEqual(label.props, props);
+            assert.notEqual(label.props, props);
+
+            if (node.props?.['update']) {
+                label.attrs!['title'] = 'Alpha';
+                (label.props!['created'] as Date).setTime(1);
+                card.mix.push('added');
+
+                if (node.props['fail']) {
+                    throw new Error('bad card');
+                }
+            }
+
+            return { tag: 'section', content: card };
+        },
+    });
+    const fresh = { block: 'card' };
+    const html = render(fresh, { templates });
+
+    for (const fail of [false, true]) {
+        const update = () => render({ ...fresh, props: { update: true, fail } }, { templates });
+
+        if (fail) {
+            assert.throws(update, /bad card/);
+        } else {
+            assert.match(update(), /title=Alpha.*title=Alpha/);
+        }
+        assert.equal(props.created.getTime(), 0);
+        const resolved = render(fresh, { templates, output: 'bemjson' });
+        assert.deepEqual(resolved, { tag: 'section', block: '', content: {
+            ...fresh, attrs: { role: 'note' }, content, mix: [{ block: 'base', mods: { active: true } }],
+        } });
+        assert.equal(render(fresh, { templates }), html);
+    }
+});
+
+test('static props preserve cycles, aliases and collection values', () => {
+    const templates = new Templates();
+    const pattern = /a/g;
+    pattern.lastIndex = 2;
+    const items = new Set<unknown>([pattern]);
+    items.add(items);
+    const props = { items, byName: new Map([['items', items]]), pattern };
+    createBlockFor(templates)('box')({ content: { block: 'child', props } });
+    const result = render({ block: 'box' }, { templates, output: 'bemjson' }) as BemNode;
+    const copied = (result.content as BemNode).props as typeof props;
+    assert.notEqual(copied.items, items);
+    assert.equal(copied.byName.get('items'), copied.items);
+    assert(copied.items.has(copied.items));
+    assert(copied.items.has(copied.pattern));
+    assert.equal(copied.pattern.lastIndex, 2);
+});
