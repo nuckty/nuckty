@@ -1,11 +1,13 @@
 import { createRequire } from 'node:module';
 
 // On Node 24/25 require(esm) can encounter a half-linked dependency of import().
-// Link stages synchronously on demand: they share downloads, slugs and entities
-// with Markdown, and the server finalizer with generateNginxConfig. No top-level await.
+// Link stages synchronously on demand: they share downloads and slugs with Markdown,
+// and the server finalizer with generateNginxConfig. No top-level await.
 const require = createRequire(import.meta.url);
 type Remark = typeof import('./markdown/remark.js');
 type Nginx = typeof import('./stages/nginx.js');
+type Html = typeof import('./markdown/html-postprocess.js');
+let html: Html | undefined;
 let remark: Remark | undefined;
 let nginx: Nginx | undefined;
 
@@ -13,6 +15,12 @@ export const createMarkdown: Remark['createMarkdown'] = (options = {}) => {
     remark ??= require('./markdown/remark.js') as Remark;
 
     return remark.createMarkdown(options);
+};
+
+export const postprocessHtml: Html['postprocessHtml'] = (value, env) => {
+    html ??= require('./markdown/html-postprocess.js') as Html;
+
+    return html.postprocessHtml(value, env);
 };
 
 export const generateNginxConfig: Nginx['generateNginxConfig'] = (root, ...args) => {

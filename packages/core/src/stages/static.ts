@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { html as namespaces, parse, type DefaultTreeAdapterTypes } from 'parse5';
-import { escapeAttribute } from 'entities';
+import { escapeAttribute } from 'entities/escape';
 import type { StaticOutput } from '../targets/config.js';
 import type { BuildContext } from '../pipeline/pipeline.js';
 import { transformImagePathShared } from '../markdown/image-mapping.js';

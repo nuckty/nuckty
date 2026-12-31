@@ -131,6 +131,10 @@ function markdown() {
     assert.ok(packages.has('remark-parse') && packages.has('unified'));
     assert.ok(!packages.has('lightningcss') && !packages.has('esbuild') && !packages.has('parse5'));
     assert.ok(code.has('markdown/remark.ts') && !code.has('build.ts') && !code.has('document/prepare.ts'));
+    assert.ok(!code.has('markdown/html-postprocess.ts') && !packages.has('entities'));
+    assert.deepEqual(core.createMarkdown({ imageMapping: { 'a&b.svg': 'ok.svg' } }).render('<img src="a&amp;b.svg">').tree,
+        [{ raw: '<img src="/ok.svg">' }]);
+    assert.ok(graph().packages.has('entities'));
     assert.deepEqual(addons, []);
     assert.ok(!requests.has('zlib'));
 }
@@ -163,7 +167,7 @@ async function concurrent(phase) {
     const portable = phase === 'portable';
     const cwd = project(phase, 'main', portable ? { type: 'static' } : undefined);
 
-    // Supply a page without parsing Markdown, so the validator can load entities first.
+    // Supply a page without parsing Markdown, so HTML projection loads entities first.
     if (portable || phase === 'empty') {
         writeFileSync(join(cwd, 'config/site.json'), '{"bundles":[]}');
         writeFileSync(join(cwd, 'config/sitemap.yml'), 'sitemap: []\n');
@@ -174,11 +178,13 @@ async function concurrent(phase) {
     }
     const plan = await core.resolveDocumentPlan({ cwd });
     const check = () => {
-        assert.equal(core.createMarkdown().render('# Check').headings[0].anchor, 'check');
+        const result = core.createMarkdown({ imageMapping: { 'a&b.svg': 'ok.svg' } }).render('# Check\n\n<img src="a&amp;b.svg">');
+        assert.equal(result.headings[0].anchor, 'check');
+        assert.deepEqual(result.tree.at(-1), { raw: '<img src="/ok.svg">' });
         assert.match(core.generateNginxConfig(cwd), /server/);
     };
-    // parse5 can have its own copy; target the decoder shared with Markdown.
-    const decoder = portable ? import.meta.resolve('entities/decode') : undefined;
+    // parse5 has its own dependency. Probe the core's entities entry during HTML projection.
+    const escape = portable ? import.meta.resolve('entities/escape') : undefined;
     const asynchronous = [];
     let syncEntry = false;
     let scheduled = false;
@@ -187,7 +193,7 @@ async function concurrent(phase) {
         load(url, context, next) {
             const result = next(url, context);
             const inputs = url.startsWith('file:') ? sources.get(fileURLToPath(url)) : undefined;
-            const trigger = portable ? url === decoder
+            const trigger = portable ? url === escape
                 : inputs?.includes(phase === 'assets' ? 'utils/downloads.ts' : 'stages/nginx.ts');
 
             // A required entry links its ESM imports in the same turn, even on Node versions
@@ -196,7 +202,7 @@ async function concurrent(phase) {
                 syncEntry = true;
                 queueMicrotask(() => { syncEntry = false; });
             }
-            if (!syncEntry && (url === decoder || inputs?.some(input =>
+            if (!syncEntry && (url === escape || inputs?.some(input =>
                 ['utils/downloads.ts', 'markdown/slugify.ts', 'stages/nginx.ts'].includes(input)))) {
                 asynchronous.push(url);
             }

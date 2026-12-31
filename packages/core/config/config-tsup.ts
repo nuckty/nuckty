@@ -4,6 +4,7 @@ export default defineConfig({
     entry: {
         index: 'src/index.ts',
         'markdown/remark': 'src/markdown/remark.ts',
+        'markdown/html-postprocess': 'src/markdown/html-postprocess.ts',
         'stages/index': 'src/stages/index.ts',
         'stages/resources': 'src/stages/resources.ts',
         'stages/server': 'src/stages/server.ts',

@@ -25,6 +25,7 @@ The package root SHALL expose preparation, rendering and encoding alongside exis
 #### Scenario: Synchronous Markdown
 - **WHEN** a caller uses `createMarkdown` for the first time
 - **THEN** the parser loads synchronously without top-level await or build dependencies and each call creates an independent processor
+- **AND** parsing a plain heading does not load the raw HTML postprocessor or its entity decoder
 
 #### Scenario: Concurrent first use
 - **WHEN** `createMarkdown` or `generateNginxConfig` first runs while a build or resource preparation loads shared modules
