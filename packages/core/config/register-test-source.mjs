@@ -11,7 +11,7 @@ registerHooks({
             const source = new URL(specifier.slice(0, -3) + '.ts', context.parentURL);
 
             if (existsSync(fileURLToPath(source))) {
-                return nextResolve(source.href, context);
+                return nextResolve(context.conditions.includes('require') ? fileURLToPath(source) : source.href, context);
             }
         }
 

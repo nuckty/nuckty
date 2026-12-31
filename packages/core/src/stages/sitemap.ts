@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import type { Stage, BuildContext } from '../pipeline/pipeline.js';
-import { createMarkdown } from '../markdown/remark.js';
+import { createMarkdown } from '../lazy.js';
 import { buildAnchorMap, resolvePageAnchors } from '../markdown/resolve-anchors.js';
 import { resolveBuildFile } from './artifact-path.js';
 import { getBuildConfig } from '../utils/build-config.js';

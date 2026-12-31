@@ -1,4 +1,5 @@
 /** Generic document data prepared by the engine for a consumer renderer. */
+import type { BuildContext } from '../pipeline/pipeline.js';
 import type { BEMTree } from '../bem/types.js';
 import type { SitemapArtifact, SitemapPage, BundleHashEntry } from '../stages/types.js';
 import type { Alternates, Target } from '../targets/config.js';
@@ -10,6 +11,15 @@ export type DocumentAssets = {
     images: Record<string, string>;
     videos: Record<string, string>;
 };
+
+export function documentAssets(ctx: BuildContext): DocumentAssets {
+    return {
+        css: ctx.store.cssHash ?? {},
+        js: ctx.store.jsHash ?? {},
+        images: ctx.store.imageMapping ?? {},
+        videos: ctx.store.videoHash ?? {},
+    };
+}
 
 export type DocumentData = {
     page: SitemapPage;

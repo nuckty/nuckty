@@ -11,7 +11,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateNginxConfig } from '../stages/nginx.js';
+import { generateNginxConfig } from '../index.js';
 
 const cfg = (root = '/var/www/site', logPrefix = 'nuckty'): string =>
     generateNginxConfig(root, logPrefix);

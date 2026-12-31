@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { runBuild as build, type BuildCommand } from '../../build.js';
+import { runBuild as build, type BuildCommand } from '../../index.js';
 
 const output = new AsyncLocalStorage<{ messages: string[]; active: boolean }>();
 const write = process.stdout.write;

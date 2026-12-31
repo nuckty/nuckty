@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, copyFile, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
-import { type DocumentManifest, prepareAssets, prepareDocument, prepareTemplates, resolveDocumentPlan } from '../index.js';
-import { block, createRenderer, encode } from '../runtime.js';
+import { block, createRenderer, encode, type DocumentManifest, prepareAssets, prepareDocument, prepareTemplates, resolveDocumentPlan } from '../index.js';
 import { linkNuckty } from './helpers/link.js';
 
 test('renderer closes inherited contexts and saved selectors on success and failure', async () => {
@@ -221,14 +220,14 @@ test('joint preparation preflights aliases, waits for both branches and publishe
     await assert.rejects(prepareDocument(plan, dirs), /new output/);
     assert.equal(await readFile(path.join(cwd, 'release/public/keep'), 'utf8'), 'untouched');
     await write('worker.mts', `import register from './release/private/register.mjs';
-        import { createRenderer, type Register } from '@nuckty/core/runtime';
+        import { createRenderer, type Register } from '@nuckty/core';
         const checked: Register = register;
         await createRenderer(checked);`);
     execFileSync('tsc', ['--strict', '--noEmit', '--module', 'NodeNext', '--allowJs', 'false',
         '--typeRoots', path.resolve(import.meta.dirname, '../../../../node_modules/@types'), '--types', 'node', 'worker.mts'], { cwd, stdio: 'pipe' });
 });
 
-test('prepare independently without pages, then run with just the compiled runtime and registration', async t => {
+test('prepare independently without pages, then run with just the compiled core and registration', async t => {
     const cwd = await mkdtemp(path.join(tmpdir(), 'nuckty-document-'));
     t.after(() => rm(cwd, { recursive: true, force: true }));
     const card = path.join(cwd, 'blocks/card');
@@ -308,14 +307,14 @@ test('prepare independently without pages, then run with just the compiled runti
     const core = path.join(worker, 'node_modules/@nuckty/core');
     await mkdir(path.join(core, 'dist'), { recursive: true });
 
-    for (const file of ['package.json', 'dist/runtime.js']) {
-        await copyFile(path.resolve(import.meta.dirname, '../..', file), path.join(core, file));
+    for (const file of ['package.json', 'dist']) {
+        await cp(path.resolve(import.meta.dirname, '../..', file), path.join(core, file), { recursive: true });
     }
 
     await copyFile(register, path.join(worker, 'register.mjs'));
-    const html = execFileSync(process.execPath, ['--no-experimental-strip-types', '--input-type=module', '-e', `
+    const html = execFileSync(process.execPath, ['--no-addons', '--no-experimental-strip-types', '--input-type=module', '-e', `
         import register from './register.mjs';
-        import { createRenderer } from '@nuckty/core/runtime';
+        import { createRenderer } from '@nuckty/core';
         const renderer = await createRenderer(register);
         process.stdout.write(renderer.renderDocument({ block: 'card' }));
     `], { cwd: worker, encoding: 'utf8' });

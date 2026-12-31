@@ -7,8 +7,6 @@ import { NucktyEnv } from './env/env.js';
 import { loadPlugins } from './env/loader.js';
 import { loadConfig } from './env/config.js';
 import { allTargets, resolveTarget, type NucktyConfig, type Target } from './targets/config.js';
-import { verifyStatic } from './stages/static.js';
-import { registerDefaultStages } from './stages/index.js';
 import { registerBlocks, resolveBlocks } from './blocks/loader.js';
 import { loadBuildConfig, type BuildConfigSnapshot } from './utils/build-config.js';
 import { preflightOutDirs } from './utils/outdir-preflight.js';
@@ -36,15 +34,16 @@ export type DocumentPlan = ReturnType<typeof documentPlan>;
 
 async function withTypeScript<T>(load: () => Promise<T>): Promise<T> {
     // Hooks are process-wide. Only handle imports in this build's async chain.
+    const engine = new URL('./', import.meta.url).href;
     const active = new AsyncLocalStorage<boolean>();
     const hooks = registerHooks({
         resolve(request, context, next) {
             const url = active.getStore() && typescriptSibling(request, context.parentURL);
 
-            return url ? { url, format: 'module', shortCircuit: true } : next(request, context);
+            return url && !url.startsWith(engine) ? { url, format: 'module', shortCircuit: true } : next(request, context);
         },
         load(url, context, next) {
-            return (active.getStore() && loadTypeScript(url)) || next(url, context);
+            return (active.getStore() && !url.startsWith(engine) && loadTypeScript(url)) || next(url, context);
         },
     });
 
@@ -87,6 +86,7 @@ export async function runBuild(cmd: BuildCommand): Promise<void> {
 }
 
 async function runBuildTargets(config: NucktyConfig, cmd: BuildCommand): Promise<void> {
+    const { registerDefaultStages } = await import('./stages/index.js');
     const targets: Target[] = cmd.target !== undefined
         ? [resolveTarget(config, cmd.target)]
         : allTargets(config);
@@ -148,6 +148,7 @@ async function buildOne(config: NucktyConfig, target: Target, cwd: string, env: 
     await pipeline.run(ctx);
     await pipeline.finalize(ctx);
     if (target.output) {
+        const { verifyStatic } = await import('./stages/static.js');
         await verifyStatic(ctx);
     }
 

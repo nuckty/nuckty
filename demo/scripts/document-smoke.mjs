@@ -1,8 +1,7 @@
 /** Run from an isolated demo consumer with installed packages, not workspace links. */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { prepareDocument, resolveDocumentPlan } from '@nuckty/core';
-import { createRenderer, encode } from '@nuckty/core/runtime';
+import { createRenderer, encode, prepareDocument, resolveDocumentPlan } from '@nuckty/core';
 
 const plan = await resolveDocumentPlan({ cwd: process.cwd(), target: 'default' });
 const assets = await prepareDocument(plan, { releaseDir: 'release' });

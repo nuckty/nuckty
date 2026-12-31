@@ -1,0 +1,44 @@
+import { createRequire } from 'node:module';
+
+// Private ESM entries. Keep their entire graphs free of top-level await.
+const require = createRequire(import.meta.url);
+type Remark = typeof import('./markdown/remark.js');
+type Nginx = typeof import('./stages/nginx.js');
+let remark: Remark | undefined;
+let nginx: Nginx | undefined;
+
+export const createMarkdown: Remark['createMarkdown'] = (options = {}) => {
+    remark ??= require('./markdown/remark.js') as Remark;
+
+    return remark.createMarkdown(options);
+};
+
+export const generateNginxConfig: Nginx['generateNginxConfig'] = (root, ...args) => {
+    nginx ??= require('./stages/nginx.js') as Nginx;
+
+    return nginx.generateNginxConfig(root, ...args);
+};
+
+export const loadConfig: typeof import('./env/config.js').loadConfig = async cwd =>
+    (await import('./env/config.js')).loadConfig(cwd);
+
+export const loadPlugins: typeof import('./env/loader.js').loadPlugins = async (env, ext, options) =>
+    (await import('./env/loader.js')).loadPlugins(env, ext, options);
+
+type Build = typeof import('./build.js');
+type Preparation = typeof import('./document/prepare.js');
+
+export const runBuild: Build['runBuild'] = async command =>
+    (await import('./build.js')).runBuild(command);
+
+export const resolveDocumentPlan: Build['resolveDocumentPlan'] = async options =>
+    (await import('./build.js')).resolveDocumentPlan(options);
+
+export const prepareDocument: Preparation['prepareDocument'] = async (plan, options) =>
+    (await import('./document/prepare.js')).prepareDocument(plan, options);
+
+export const prepareAssets: Preparation['prepareAssets'] = async (plan, dirs) =>
+    (await import('./document/prepare.js')).prepareAssets(plan, dirs);
+
+export const prepareTemplates: Preparation['prepareTemplates'] = async (plan, privateDir) =>
+    (await import('./document/prepare.js')).prepareTemplates(plan, privateDir);

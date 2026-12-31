@@ -9,13 +9,8 @@ import { Templates } from '../bem/templates.js';
 import { NucktyEnv } from '../env/env.js';
 import type { BuildContext } from '../pipeline/pipeline.js';
 import { assertArtifactPath } from '../stages/artifact-path.js';
-import { assetsStage } from '../stages/assets.js';
-import { cssStage } from '../stages/css.js';
-import { documentAssets } from '../stages/html.js';
-import { imagesStage, outputSubdirFor } from '../stages/images.js';
-import { jsStage } from '../stages/js.js';
 import { canonicalPath, overlaps } from '../utils/outdir-preflight.js';
-import type { DocumentAssets } from './document.js';
+import { documentAssets, type DocumentAssets } from './document.js';
 
 interface DocumentDirs {
     publicDir: string;
@@ -94,6 +89,12 @@ export async function prepareAssets(plan: DocumentPlan, dirs: DocumentDirs): Pro
     if ((await readdir(outDir)).length || lstatSync(manifest, { throwIfNoEntry: false })) {
         throw new Error('Document assets require an empty resource directory and a new manifest');
     }
+    const [{ imagesStage, outputSubdirFor }, { assetsStage }, { cssStage }, { jsStage }] = await Promise.all([
+        import('../stages/images.js'),
+        import('../stages/assets.js'),
+        import('../stages/css.js'),
+        import('../stages/js.js'),
+    ]);
     const env = new NucktyEnv();
 
     for (const level of plan.levels) {
@@ -119,7 +120,7 @@ export async function prepareAssets(plan: DocumentPlan, dirs: DocumentDirs): Pro
     }
 
     const assets = documentAssets(ctx);
-    const data: DocumentManifest = { version: 1, assets, files: resourceFiles(ctx, assets) };
+    const data: DocumentManifest = { version: 1, assets, files: resourceFiles(ctx, assets, outputSubdirFor) };
     await writeFile(manifest, JSON.stringify(data), { flag: 'wx', mode: 0o600 });
 
     return assets;
@@ -132,7 +133,7 @@ export interface DocumentManifest {
     files: Record<string, { file: string; avif?: string; webp?: string }>;
 }
 
-function resourceFiles({ store }: BuildContext, assets: DocumentAssets): DocumentManifest['files'] {
+function resourceFiles({ store }: BuildContext, assets: DocumentAssets, outputSubdirFor: typeof import('../stages/images.js').outputSubdirFor): DocumentManifest['files'] {
     const files: DocumentManifest['files'] = {};
     const portable = store.currentTarget?.output !== undefined;
 
@@ -166,10 +167,10 @@ export async function prepareTemplates(plan: DocumentPlan, privateDir: string): 
     const dir = await directory(plan.cwd, privateDir);
     const file = path.join(dir, 'register.mjs');
     const imports = plan.entries.map((entry, i) => `import t${i} from ${JSON.stringify(entry)};`);
-    const calls = plan.entries.map((_, i) => `await registerTemplateModule(t${i});`);
+    const calls = plan.entries.map((_, i) => `await load(t${i});`);
     const result = await build({
         stdin: {
-            contents: ["import { registerTemplateModule } from '@nuckty/core/runtime';", ...imports, 'export default async function register() {', ...calls, '}'].join('\n'),
+            contents: [...imports, 'export default async function register(load) {', ...calls, '}'].join('\n'),
             resolveDir: plan.cwd,
         },
         // esbuild reserves require for CommonJS, but cannot rename other banner bindings.
@@ -183,9 +184,7 @@ export async function prepareTemplates(plan: DocumentPlan, privateDir: string): 
         plugins: [{
             name: 'nuckty-runtime',
             setup(builder) {
-                builder.onResolve({ filter: /^@nuckty\/core(\/runtime)?$/ }, () => ({
-                    path: '@nuckty/core/runtime', external: true,
-                }));
+                builder.onResolve({ filter: /^@nuckty\/core$/ }, () => ({ path: '@nuckty/core', external: true }));
                 builder.onResolve({ filter: /^\.\.?\/.*%/ }, args => {
                     if (args.kind !== 'import-statement' && args.kind !== 'dynamic-import') {
                         return;
@@ -198,7 +197,7 @@ export async function prepareTemplates(plan: DocumentPlan, privateDir: string): 
             },
         }],
     });
-    const declaration = `import type { Register } from '@nuckty/core/runtime';\ndeclare const register: Register;\nexport default register;\n`;
+    const declaration = `import type { Register } from '@nuckty/core';\ndeclare const register: Register;\nexport default register;\n`;
     await writeFile(path.join(dir, 'register.d.mts'), declaration, { flag: 'wx', mode: 0o600 });
     await writeFile(file, result.outputFiles[0]!.contents, { flag: 'wx', mode: 0o600 });
 

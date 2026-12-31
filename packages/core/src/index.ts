@@ -21,7 +21,7 @@ export { render } from './bem/render.js';
 export type { RenderOptions } from './bem/render.js';
 
 // markdown → BemNode bridge and the default templates of its `article` entities.
-export { createMarkdown } from './markdown/remark.js';
+export { createMarkdown } from './lazy.js';
 export type { MarkdownOptions, MarkdownResult } from './markdown/remark.js';
 export { default as markdownTemplates } from './markdown/templates.js';
 // Image-path resolver shared by the markdown bridge and markdown-extensions
@@ -39,12 +39,12 @@ export type { ExternalSource } from './utils/external.js';
 // Programmatic pipeline.
 export { Pipeline } from './pipeline/pipeline.js';
 export type { Phase, Stage, BuildContext } from './pipeline/pipeline.js';
-export { generateNginxConfig } from './stages/nginx.js';
+export { generateNginxConfig } from './lazy.js';
 
 // Extension environment.
 export { NucktyEnv } from './env/env.js';
 export type { CommandArgs, CommandHandler, CommandEntry, CommandOptions, FlagKind, DirectiveNode, DirectiveHandler, DirectiveConverters, MarkdownNode, MarkdownNodeHandler } from './env/env.js';
-export { loadPlugins } from './env/loader.js';
+export { loadPlugins } from './lazy.js';
 // Argument check the CLI applies to a command declaration; extensions use it in tests.
 export { validateCommandArgs } from './bin/parse-args.js';
 export type { PluginModule, LoadOptions } from './env/loader.js';
@@ -54,16 +54,17 @@ export { defineNucktyConfig, resolveTarget, allTargets, resolveAlternates } from
 export type { Target, NucktyConfig, AlternateEntry, Alternates } from './targets/config.js';
 
 // Consumer config loading (env entry point used by the CLI and extensions).
-export { loadConfig } from './env/config.js';
+export { loadConfig } from './lazy.js';
 
 // Captured target configuration for pipeline extensions.
 export { getBuildConfig } from './utils/build-config.js';
 export type { BuildConfigSnapshot } from './utils/build-config.js';
 
 // Build entry point (used by the CLI).
-export { runBuild, resolveDocumentPlan } from './build.js';
+export { runBuild, resolveDocumentPlan } from './lazy.js';
 export type { BuildCommand, DocumentPlan } from './build.js';
-export { prepareDocument, prepareAssets, prepareTemplates } from './document/prepare.js';
+export { prepareDocument, prepareAssets, prepareTemplates } from './lazy.js';
+export { createRenderer, encode, type Register, type Encoding } from './runtime.js';
 export type { DocumentManifest } from './document/prepare.js';
 
 // Consumer artifact destination validation before filesystem access.

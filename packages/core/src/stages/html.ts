@@ -20,16 +20,7 @@ import { publicationPath, resolveAlternates, type Target, type Alternates } from
 import type { SitemapPage } from './types.js';
 import { parseIndentedSitemap, processSitemap } from './sitemap.js';
 import { loadBuildConfig } from '../utils/build-config.js';
-import type { DocumentAssets, DocumentData } from '../document/document.js';
-
-export function documentAssets(ctx: BuildContext): DocumentAssets {
-    return {
-        css: ctx.store.cssHash ?? {},
-        js: ctx.store.jsHash ?? {},
-        images: ctx.store.imageMapping ?? {},
-        videos: ctx.store.videoHash ?? {},
-    };
-}
+import { documentAssets, type DocumentData } from '../document/document.js';
 
 export const htmlStage: Stage<BuildContext> = async (ctx: BuildContext): Promise<void> => {
     const sitemap = ctx.store.sitemap;

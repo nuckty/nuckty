@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
-import { loadConfig } from '../env/config.js';
+import { loadConfig } from '../index.js';
 import { linkNuckty } from './helpers/link.js';
 
 test('loadConfig: imports the default export of config/config-nuckty.ts', async () => {

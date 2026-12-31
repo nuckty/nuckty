@@ -72,8 +72,7 @@ try {
     const extensionImports = extensions.map((name, index) => `import { register as extension${index} } from '${name}';`).join('\n');
     const extensionNames = extensions.map((_, index) => `extension${index}`).join(', ');
     writeFileSync(path.join(consumer, 'smoke.ts'), [
-        "import { Templates, render, type NucktyEnv } from '@nuckty/core';",
-        "import { createRenderer, type Register } from '@nuckty/core/runtime';",
+        "import { Templates, render, createRenderer, type NucktyEnv, type Register } from '@nuckty/core';",
         "import register from './release/private/register.mjs';",
         'const checked: Register = register;',
         "const report: string = (await createRenderer(checked)).renderDocument({ block: 'demo-note' });",
