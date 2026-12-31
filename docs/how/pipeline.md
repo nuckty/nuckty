@@ -120,7 +120,9 @@ Use the same `@nuckty/core` version for preparation and execution. The nu.ts tem
 
 The worker and the registration module must import the same copy of the core. If you assemble the worker environment by hand, copy the package’s `package.json` and the entire `dist/` directory. Regenerate the registration module after upgrading the core.
 
-npm installs dependencies as usual. Importing the core, rendering a prepared tree and encoding bytes require no third-party packages or native add-ons. `createMarkdown()` loads the parser synchronously on first use. Planning and template preparation need esbuild. Asset preparation also needs Lightning CSS. Extensions and templates can load their own dependencies.
+npm installs dependencies as usual. Importing the core, rendering a prepared tree and encoding bytes require no third-party packages or native add-ons. Planning and template preparation need esbuild. Asset preparation loads Lightning CSS only when compiling stylesheets. Extensions and templates can load their own dependencies.
+
+`createMarkdown()` loads the parser on first use. Both `createMarkdown()` and `generateNginxConfig()` work synchronously, even on their first call during `runBuild()` or `prepareAssets()`. The core loads the HTML validator only for portable output and the nginx generator only for server output or a direct call.
 
 Each `templates()` call and the callback passed to `createRenderer` have separate registration scopes. A synchronous return or exception closes the scope immediately. For asynchronous declarations, use an `async` function or return a native Promise created during the call. You can register after multiple `await` expressions. Once the Promise fulfills or rejects, even saved selectors and queued microtasks can no longer register templates. If you return a previously created Promise directly, the loader waits for it and propagates errors, but declaration access ends on return. To keep access while waiting, use `async () => { await ready; block('card')({ tag: 'article' }); }`.
 
