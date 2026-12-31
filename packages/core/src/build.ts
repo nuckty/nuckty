@@ -12,6 +12,7 @@ import { loadBuildConfig, type BuildConfigSnapshot } from './utils/build-config.
 import { preflightOutDirs } from './utils/outdir-preflight.js';
 import { externalRepoName } from './utils/external.js';
 import { documentTemplates } from './document/render.js';
+import { loadStages, loadStatic } from './lazy.js';
 
 async function targetEnvironment(cwd: string, config: NucktyConfig, snapshot: BuildConfigSnapshot) {
     const env = new NucktyEnv();
@@ -86,7 +87,6 @@ export async function runBuild(cmd: BuildCommand): Promise<void> {
 }
 
 async function runBuildTargets(config: NucktyConfig, cmd: BuildCommand): Promise<void> {
-    const { registerDefaultStages } = await import('./stages/index.js');
     const targets: Target[] = cmd.target !== undefined
         ? [resolveTarget(config, cmd.target)]
         : allTargets(config);
@@ -109,7 +109,7 @@ async function runBuildTargets(config: NucktyConfig, cmd: BuildCommand): Promise
         const snapshot = snapshots.get(target.name)!;
         const env = await targetEnvironment(cmd.cwd, config, snapshot);
         inputs.push(...env.levels.list());
-        const pipeline = registerDefaultStages(new Pipeline(), target);
+        const pipeline = loadStages().registerDefaultStages(new Pipeline(), target);
         env.pipeline.flush(pipeline);
         pipeline.validateHooks();
         if (target.output && pipeline.stageNames().some(name => ['compression', 'htaccess', 'manifest', 'nginx'].includes(name))) {
@@ -148,8 +148,7 @@ async function buildOne(config: NucktyConfig, target: Target, cwd: string, env: 
     await pipeline.run(ctx);
     await pipeline.finalize(ctx);
     if (target.output) {
-        const { verifyStatic } = await import('./stages/static.js');
-        await verifyStatic(ctx);
+        await loadStatic().verifyStatic(ctx);
     }
 
     process.stdout.write(`nuckty: built target "${target.name}" → ${target.outDir}\n`);

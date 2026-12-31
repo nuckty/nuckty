@@ -15,7 +15,7 @@ import path from 'node:path';
 import { assertArtifactPath } from './artifact-path.js';
 import type { Stage, BuildContext } from '../pipeline/pipeline.js';
 import { renderDocument } from '../document/render.js';
-import { projectHtml, recordStaticPage, staticLayout } from './static.js';
+import { loadStatic } from '../lazy.js';
 import { publicationPath, resolveAlternates, type Target, type Alternates } from '../targets/config.js';
 import type { SitemapPage } from './types.js';
 import { parseIndentedSitemap, processSitemap } from './sitemap.js';
@@ -29,7 +29,8 @@ export const htmlStage: Stage<BuildContext> = async (ctx: BuildContext): Promise
     }
 
     const assets = documentAssets(ctx);
-    const layout = ctx.store.currentTarget?.output ? staticLayout(ctx) : undefined;
+    const output = ctx.store.currentTarget?.output ? loadStatic() : undefined;
+    const layout = output?.staticLayout(ctx);
     if (layout) {
         ctx.cache.set('staticLayout', layout);
     }
@@ -81,13 +82,13 @@ export const htmlStage: Stage<BuildContext> = async (ctx: BuildContext): Promise
         const document = await ctx.env.document.render(data);
         let html = renderDocument(document, templates);
         const name = layout ? layout.routes.get(url)! : urlToFlat(url);
-        if (layout) {
-            html = projectHtml(html, name, layout.routes, layout.files, assets.images, currentTarget?.output?.type, page.file);
+        if (layout && output) {
+            html = output.projectHtml(html, name, layout.routes, layout.files, assets.images, currentTarget?.output?.type, page.file);
         }
         const file = path.join(htmlDir, name);
         await assertArtifactPath(ctx.outDir, file);
-        if (layout) {
-            recordStaticPage(layout, name, html);
+        if (layout && output) {
+            output.recordStaticPage(layout, name, html);
             await fs.mkdir(path.dirname(file), { recursive: true });
         }
         await fs.writeFile(file, html, { flag: layout ? 'wx' : 'w' });

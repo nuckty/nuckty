@@ -9,14 +9,8 @@ import type { Pipeline, Stage, BuildContext } from '../pipeline/pipeline.js';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { sitemapStage } from './sitemap.js';
-import { cssStage } from './css.js';
-import { jsStage } from './js.js';
-import { imagesStage } from './images.js';
-import { assetsStage } from './assets.js';
-import { compressionStage } from './compression.js';
-import { manifestStage } from './manifest.js';
-import { nginxStage } from './nginx.js';
-import { htaccessStage } from './htaccess.js';
+import { cssStage, jsStage, imagesStage, assetsStage } from './resources.js';
+import { loadServer } from '../lazy.js';
 import { htmlStage } from './html.js';
 
 /**
@@ -48,14 +42,10 @@ export function registerDefaultStages(pipeline: Pipeline, target?: import('../ta
     pipeline.registerStage('js', jsStage, { phase: 'render' });
     pipeline.registerStage('resolve', resolveStage, { phase: 'resolve' });
     pipeline.registerStage('html', htmlStage, { phase: 'emit' });
-    if (target?.output) {
-        return pipeline;
+
+    if (!target?.output) {
+        loadServer().registerFinalizers(pipeline);
     }
-    // `.htaccess` is part of the artifact, so it precedes the manifest scan;
-    // nginx.conf goes to the build directory and comes last.
-    pipeline.registerFinalizer('compression', compressionStage);
-    pipeline.registerFinalizer('htaccess', htaccessStage);
-    pipeline.registerFinalizer('manifest', manifestStage);
-    pipeline.registerFinalizer('nginx', nginxStage);
+
     return pipeline;
 }

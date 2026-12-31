@@ -135,14 +135,16 @@ function markdown() {
     assert.ok(!requests.has('zlib'));
 }
 
-function project(dir, tag) {
+function project(dir, tag, output) {
     const cwd = resolve(dir);
     const write = (file, text) => writeFileSync(join(cwd, file), text);
 
     for (const folder of ['config', 'content', 'blocks/report']) {
         mkdirSync(join(cwd, folder), { recursive: true });
     }
-    write('config/config-nuckty.ts', `export default { targets: { main: { configDir: 'config', outDir: 'site' } }, ext: ['./document.mjs'] };`);
+    write('package.json', '{"private":true}');
+    const main = { configDir: 'config', outDir: 'site', output };
+    write('config/config-nuckty.ts', `export default { targets: { main: ${JSON.stringify(main)} }, ext: ['./document.mjs'] };`);
     write('config/site.json', '{"baseUrl":"https://example.org","bundles":["report"]}');
     write('config/levels.json', '["content","blocks"]');
     write('config/sitemap.yml', 'sitemap:\n  - Report [/, index.md]\n');
@@ -155,6 +157,82 @@ function project(dir, tag) {
         export default async function templates() { await Promise.resolve(); block('report')({ tag: '${tag}' }); }`);
 
     return cwd;
+}
+
+async function concurrent(phase) {
+    const portable = phase === 'portable';
+    const cwd = project(phase, 'main', portable ? { type: 'static' } : undefined);
+
+    // Supply a page without parsing Markdown, so the validator can load entities first.
+    if (portable || phase === 'empty') {
+        writeFileSync(join(cwd, 'config/site.json'), '{"bundles":[]}');
+        writeFileSync(join(cwd, 'config/sitemap.yml'), 'sitemap: []\n');
+        writeFileSync(join(cwd, 'document.mjs'), `export function register(env) {
+            env.pipeline.after('sitemap', ctx => { ctx.store.sitemap.pages['/'] = { url: '/' }; });
+            env.document.register(() => ({ tag: 'main', content: 'Report' }));
+        }`);
+    }
+    const plan = await core.resolveDocumentPlan({ cwd });
+    const check = () => {
+        assert.equal(core.createMarkdown().render('# Check').headings[0].anchor, 'check');
+        assert.match(core.generateNginxConfig(cwd), /server/);
+    };
+    // parse5 can have its own copy; target the decoder shared with Markdown.
+    const decoder = portable ? import.meta.resolve('entities/decode') : undefined;
+    const asynchronous = [];
+    let syncEntry = false;
+    let scheduled = false;
+    let checked = false;
+    const hooks = registerHooks({
+        load(url, context, next) {
+            const result = next(url, context);
+            const inputs = url.startsWith('file:') ? sources.get(fileURLToPath(url)) : undefined;
+            const trigger = portable ? url === decoder
+                : inputs?.includes(phase === 'assets' ? 'utils/downloads.ts' : 'stages/nginx.ts');
+
+            // A required entry links its ESM imports in the same turn, even on Node versions
+            // that tolerate mixed loading. Exercise the first possible call from another task.
+            if (inputs && context.conditions.includes('require')) {
+                syncEntry = true;
+                queueMicrotask(() => { syncEntry = false; });
+            }
+            if (!syncEntry && (url === decoder || inputs?.some(input =>
+                ['utils/downloads.ts', 'markdown/slugify.ts', 'stages/nginx.ts'].includes(input)))) {
+                asynchronous.push(url);
+            }
+            if (phase !== 'empty' && !scheduled && trigger) {
+                scheduled = true;
+                queueMicrotask(() => {
+                    const { code } = graph();
+                    check();
+                    assert.ok(!code.has('markdown/remark.ts'));
+                    assert.equal(code.has('stages/nginx.ts'), phase === 'build');
+                    checked = true;
+                });
+            }
+
+            return result;
+        },
+    });
+
+    if (phase === 'assets') {
+        await core.prepareAssets(plan, { publicDir: 'public', privateDir: 'private' });
+        assert.ok(graph().packages.has('lightningcss'));
+    } else {
+        await core.runBuild({ command: 'build', cwd });
+        assert.match(readFileSync(join(cwd, portable ? 'site/index.html' : 'site/html/index.html'), 'utf8'), /<main/);
+    }
+    hooks.deregister();
+    assert.deepEqual(asynchronous, [], 'Shared dependencies must link synchronously');
+    const { packages, code } = graph();
+    assert.equal(packages.has('parse5'), portable);
+    if (phase === 'empty') {
+        assert.deepEqual([...packages], ['esbuild']);
+        assert.ok(!code.has('markdown/remark.ts'));
+    } else {
+        assert.ok(checked, `Missing first-use check during ${phase}`);
+    }
+    check();
 }
 
 async function prepare() {
@@ -176,7 +254,7 @@ async function prepare() {
     assert.ok(assets.code.has('stages/css.ts') && !assets.code.has('stages/sitemap.ts'));
     await Promise.all(dirs.map(cwd => core.runBuild({ command: 'build', cwd })));
     const build = graph();
-    assert.ok(build.packages.has('parse5') && build.packages.has('remark-parse') && build.packages.has('unified'));
+    assert.ok(!build.packages.has('parse5') && build.packages.has('remark-parse') && build.packages.has('unified'));
     assert.match(readFileSync('b/site/html/index.html', 'utf8'), /<section /);
     const html = readFileSync('a/site/html/index.html');
     execFileSync(process.execPath, ['--no-experimental-strip-types', join(root, 'dist/bin/nuckty.js'), 'build', 'main'], { cwd: dirs[0] });
@@ -192,7 +270,9 @@ async function prepare() {
 
 const phase = process.argv[2];
 
-if (phase === 'prepare') {
+if (['build', 'portable', 'assets', 'empty'].includes(phase)) {
+    await concurrent(phase);
+} else if (phase === 'prepare') {
     await prepare();
 } else if (phase === 'markdown') {
     markdown();

@@ -1,6 +1,8 @@
 import { createRequire } from 'node:module';
 
-// Private ESM entries. Keep their entire graphs free of top-level await.
+// On Node 24/25 require(esm) can encounter a half-linked dependency of import().
+// Link stages synchronously on demand: they share downloads, slugs and entities
+// with Markdown, and the server finalizer with generateNginxConfig. No top-level await.
 const require = createRequire(import.meta.url);
 type Remark = typeof import('./markdown/remark.js');
 type Nginx = typeof import('./stages/nginx.js');
@@ -18,6 +20,11 @@ export const generateNginxConfig: Nginx['generateNginxConfig'] = (root, ...args)
 
     return nginx.generateNginxConfig(root, ...args);
 };
+
+export const loadStages = (): typeof import('./stages/index.js') => require('./stages/index.js');
+export const loadResources = (): typeof import('./stages/resources.js') => require('./stages/resources.js');
+export const loadServer = (): typeof import('./stages/server.js') => require('./stages/server.js');
+export const loadStatic = (): typeof import('./stages/static.js') => require('./stages/static.js');
 
 export const loadConfig: typeof import('./env/config.js').loadConfig = async cwd =>
     (await import('./env/config.js')).loadConfig(cwd);

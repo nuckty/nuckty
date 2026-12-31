@@ -7,6 +7,7 @@ import { typescriptSibling } from '../bin/loader.js';
 import type { DocumentPlan } from '../build.js';
 import { Templates } from '../bem/templates.js';
 import { NucktyEnv } from '../env/env.js';
+import { loadResources } from '../lazy.js';
 import type { BuildContext } from '../pipeline/pipeline.js';
 import { assertArtifactPath } from '../stages/artifact-path.js';
 import { canonicalPath, overlaps } from '../utils/outdir-preflight.js';
@@ -89,12 +90,7 @@ export async function prepareAssets(plan: DocumentPlan, dirs: DocumentDirs): Pro
     if ((await readdir(outDir)).length || lstatSync(manifest, { throwIfNoEntry: false })) {
         throw new Error('Document assets require an empty resource directory and a new manifest');
     }
-    const [{ imagesStage, outputSubdirFor }, { assetsStage }, { cssStage }, { jsStage }] = await Promise.all([
-        import('../stages/images.js'),
-        import('../stages/assets.js'),
-        import('../stages/css.js'),
-        import('../stages/js.js'),
-    ]);
+    const { imagesStage, outputSubdirFor, assetsStage, cssStage, jsStage } = loadResources();
     const env = new NucktyEnv();
 
     for (const level of plan.levels) {

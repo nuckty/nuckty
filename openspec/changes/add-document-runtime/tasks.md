@@ -9,3 +9,4 @@
 - [x] 2.1 Preserve opaque instances, isolate cross-realm data and avoid generated binding conflicts.
 - [x] 2.2 Share one ESM graph and defer preparation, builds and synchronous Markdown behind the root API.
 - [x] 2.3 Check an installed archive in fresh processes and update both language editions.
+- [x] 2.4 Keep first synchronous calls safe during stage loading and test the packed graph in the default suite.

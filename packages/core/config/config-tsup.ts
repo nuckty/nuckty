@@ -4,7 +4,11 @@ export default defineConfig({
     entry: {
         index: 'src/index.ts',
         'markdown/remark': 'src/markdown/remark.ts',
+        'stages/index': 'src/stages/index.ts',
+        'stages/resources': 'src/stages/resources.ts',
+        'stages/server': 'src/stages/server.ts',
         'stages/nginx': 'src/stages/nginx.ts',
+        'stages/static': 'src/stages/static.ts',
         browser: 'src/browser.ts',
         'bin/nuckty': 'src/bin/nuckty.ts',
         // ESM loader (resolve + load hooks) registered by the CLI so `nuckty`

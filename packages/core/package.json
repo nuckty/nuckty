@@ -42,7 +42,7 @@
         "build:types": "tsc -p config/config-ts-types.json",
         "build:js": "tsup --config config/config-tsup.ts",
         "build:dev": "tsc --noEmit -p config/config-ts-test.json",
-        "test": "npm run build && npm run test:unit",
+        "test": "npm run build && npm run test:unit && npm run test:pack -- --local",
         "test:unit": "node --test --import tsx src/test/*.test.ts src/test/integration/*.test.ts config/*.test.mjs",
         "test:pack": "node config/test-pack.mjs",
         "test:core": "node config/run-core-tests.mjs",

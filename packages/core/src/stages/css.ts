@@ -1,11 +1,15 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { bundle as lightningBundle, bundleAsync, transform as lightningTransform } from 'lightningcss';
+import { createRequire } from 'node:module';
 import type { Image, Url, Visitor } from 'lightningcss';
 import { assertArtifactPath, resolveBuildFile } from './artifact-path.js';
 import type { Stage, BuildContext } from '../pipeline/pipeline.js';
 import { blockFiles, bundleInputs, writeBundle } from './bundle.js';
 import type { BundleHashEntry } from './types.js';
+
+// A registered CSS stage need not have any stylesheets to compile.
+const require = createRequire(import.meta.url);
+const lightning = (): typeof import('lightningcss') => require('lightningcss');
 
 interface CssUrlToken {
     value: string;
@@ -58,7 +62,7 @@ function cssUrlTokens(css: string): CssUrlToken[] {
             }
         }
     };
-    lightningTransform({ filename: 'image-references.css', code: Buffer.from(css), visitor: { Url: collect, Image: image => visitImageUrls(image, collect) } });
+    lightning().transform({ filename: 'image-references.css', code: Buffer.from(css), visitor: { Url: collect, Image: image => visitImageUrls(image, collect) } });
 
     return [...tokens.values()].sort((left, right) => right.start - left.start);
 }
@@ -116,7 +120,7 @@ function imageSetStrings(visit: (value: string) => string | void): Visitor<never
 }
 
 function rewriteStaticCss(css: string, replace: (value: string) => string): string {
-    const result = lightningTransform({ filename: 'static.css', code: Buffer.from(css), visitor: {
+    const result = lightning().transform({ filename: 'static.css', code: Buffer.from(css), visitor: {
         Url: url => ({ ...url, url: replace(url.url) }),
         Image(image) {
             if (image.type === 'image-set') {
@@ -141,7 +145,7 @@ export function hasInlineUrls(css: string): boolean {
             mark();
         }
     };
-    lightningTransform({ filename: 'inline.css', code: Buffer.from(css), visitor: {
+    lightning().transform({ filename: 'inline.css', code: Buffer.from(css), visitor: {
         Url: check,
         Rule: { import: mark },
         Image: image => visitImageUrls(image, check),
@@ -235,7 +239,7 @@ async function buildBundle(ctx: BuildContext, bundle: string, files: string[], i
 
     if (ctx.store.currentTarget?.output) {
         const levels = bundleInputs(ctx).levels.map(level => path.resolve(ctx.cwd, level));
-        const bundled = await bundleAsync({ ...options, resolver: {
+        const bundled = await lightning().bundleAsync({ ...options, resolver: {
             async read(file) {
                 const source = await fs.readFile(file, 'utf8');
                 const directory = path.dirname(path.resolve(file));
@@ -270,7 +274,7 @@ async function buildBundle(ctx: BuildContext, bundle: string, files: string[], i
 
         return writeBundle(ctx.outDir, ctx.cwd, 'css', new TextDecoder().decode(bundled.code), files, true);
     }
-    const bundled = lightningBundle(options);
+    const bundled = lightning().bundle(options);
     let css = new TextDecoder('utf8').decode(bundled.code);
 
     css = await processImageReferences(css, imageMapping);

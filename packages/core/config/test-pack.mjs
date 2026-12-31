@@ -4,9 +4,9 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const root = mkdtempSync(join(tmpdir(), 'nuckty-pack-'));
-const consumer = join(root, 'consumer пример');
-const isolated = join(root, 'isolated');
+const local = process.argv.includes('--local');
+const consumer = mkdtempSync(join(local ? process.cwd() : tmpdir(), 'consumer пример-'));
+const isolated = mkdtempSync(join(tmpdir(), 'nuckty-isolated-'));
 const core = 'node_modules/@nuckty/core';
 const probe = 'package-loading.mjs';
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -16,15 +16,26 @@ function run(cwd, phase, ...flags) {
 }
 
 try {
-    mkdirSync(consumer);
     writeFileSync(join(consumer, 'package.json'), '{"private":true}');
-    execFileSync('npm', ['pack', '--silent', '--pack-destination', consumer]);
-    execFileSync('npm', ['install', '--registry=https://registry.npmjs.org', '--ignore-scripts', '--no-audit', '--no-fund', `./nuckty-core-${version}.tgz`], { cwd: consumer });
+    const archive = `./nuckty-core-${version}.tgz`;
+    execFileSync('npm', ['pack', '--silent', '--pack-destination', consumer, ...(local ? ['--ignore-scripts'] : [])]);
+
+    if (local) {
+        // npm test has just built dist. Resolve dependencies from the locked workspace without network access.
+        mkdirSync(join(consumer, core), { recursive: true });
+        execFileSync('tar', ['-xzf', archive, '-C', core, '--strip-components=1'], { cwd: consumer });
+    } else {
+        execFileSync('npm', ['install', '--registry=https://registry.npmjs.org', '--ignore-scripts', '--no-audit', '--no-fund', archive], { cwd: consumer });
+    }
     cpSync(join(import.meta.dirname, probe), join(consumer, probe));
+    run(consumer, 'portable');
+    run(consumer, 'build');
+    run(consumer, 'assets');
+    run(consumer, 'empty', '--no-addons');
     run(consumer, 'prepare');
     run(consumer, 'worker', '--no-addons');
     run(consumer, 'markdown', '--no-addons');
-    execFileSync('tsc', ['--strict', '--noEmit', '--skipLibCheck', 'false', '--module', 'NodeNext', '--target', 'es2022',
+    execFileSync('tsc', ['--ignoreConfig', '--strict', '--noEmit', '--skipLibCheck', 'false', '--module', 'NodeNext', '--target', 'es2022',
         '--typeRoots', resolve('../../node_modules/@types'), '--types', 'node', 'worker.mts'], { cwd: consumer });
 
     for (const file of [probe, `${core}/package.json`, `${core}/dist`, 'a/release/private/register.mjs', 'a/site']) {
@@ -32,5 +43,6 @@ try {
     }
     run(isolated, 'isolated', '--no-addons');
 } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(consumer, { recursive: true, force: true });
+    rmSync(isolated, { recursive: true, force: true });
 }
