@@ -36,6 +36,9 @@ try {
     run(consumer, 'assets');
     run(consumer, 'empty', '--no-addons');
     run(consumer, 'prepare');
+    // An existing async loader and runBuild's synchronous TS hooks must coexist.
+    execFileSync(process.execPath, ['--import', import.meta.resolve('tsx'), '--input-type=module', '-e',
+        `import { runBuild } from '@nuckty/core'; await runBuild({ command: 'build', cwd: process.cwd() });`], { cwd: join(consumer, 'a') });
     run(consumer, 'worker', '--no-addons');
     run(consumer, 'markdown', '--no-addons');
     execFileSync('tsc', ['--ignoreConfig', '--strict', '--noEmit', '--skipLibCheck', 'false', '--module', 'NodeNext', '--target', 'es2022',

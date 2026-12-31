@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { loadTypeScript, typescriptSibling } from './bin/loader.js';
 import { Pipeline, type BuildContext } from './pipeline/pipeline.js';
@@ -44,7 +45,26 @@ async function withTypeScript<T>(load: () => Promise<T>): Promise<T> {
             return url && !url.startsWith(engine) ? { url, format: 'module', shortCircuit: true } : next(request, context);
         },
         load(url, context, next) {
-            return (active.getStore() && !url.startsWith(engine) && loadTypeScript(url)) || next(url, context);
+            if (!active.getStore()) {
+                return next(url, context);
+            }
+            const transformed = !url.startsWith(engine) && loadTypeScript(url);
+
+            if (transformed) {
+                return transformed;
+            }
+            try {
+                return next(url, context);
+            } catch (error) {
+                // With an async loader (tsx), Node 25.0 rejects the legacy CommonJS
+                // null source before next() returns it. Supply the original bytes.
+                if (context.format === null && url.startsWith('file:') && url.includes('/node_modules/')
+                    && /\.c?js$/.test(url) && error instanceof TypeError && 'code' in error
+                    && error.code === 'ERR_INVALID_RETURN_PROPERTY_VALUE' && error.message.endsWith('from the "load" hook but got null.')) {
+                    return { format: 'commonjs', source: readFileSync(new URL(url)), shortCircuit: true };
+                }
+                throw error;
+            }
         },
     });
 
