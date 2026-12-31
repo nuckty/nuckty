@@ -30,6 +30,7 @@ test('coverage marks the body of an uncalled TypeScript function uncovered', asy
 
     try {
         await mkdir(path.dirname(fixture));
+        await writeFile(path.join(root, 'package.json'), '{"type":"module"}');
         await writeFile(fixture, `export function called(value: string): string {
     return value;
 }
