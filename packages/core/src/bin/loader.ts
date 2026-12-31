@@ -21,7 +21,7 @@
  * @module bin/loader
  */
 
-import { transform } from 'esbuild';
+import { transformSync } from 'esbuild';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -36,7 +36,12 @@ export async function resolve(
     context: { parentURL?: string },
     nextResolve: (specifier: string, context: { parentURL?: string }) => Promise<{ url: string; format?: string; shortCircuit?: boolean }>,
 ): Promise<{ url: string; format?: string; shortCircuit?: boolean }> {
-    const parent = context.parentURL ?? '';
+    const url = typescriptSibling(specifier, context.parentURL);
+
+    return url ? { url, format: 'module', shortCircuit: true } : nextResolve(specifier, context);
+}
+
+export function typescriptSibling(specifier: string, parent = ''): string | undefined {
     const parentIsTs = parent.startsWith('file:') && new URL(parent).pathname.endsWith('.ts');
     if (parentIsTs && (specifier.startsWith('./') || specifier.startsWith('../'))) {
         const imported = new URL(specifier, parent);
@@ -44,11 +49,12 @@ export async function resolve(
             const jsPath = fileURLToPath(imported);
             imported.pathname = imported.pathname.slice(0, -3) + '.ts';
             if (!existsSync(jsPath) && existsSync(fileURLToPath(imported))) {
-                return { url: imported.href, format: 'module', shortCircuit: true };
+                return imported.href;
             }
         }
     }
-    return nextResolve(specifier, context);
+
+    return undefined;
 }
 
 /** Load hook: transpile `.ts` URLs to ESM via esbuild; pass through everything else. */
@@ -57,11 +63,17 @@ export async function load(
     context: unknown,
     nextLoad: (url: string, context: unknown) => Promise<{ format: string; source: string; shortCircuit?: boolean }>,
 ): Promise<{ format: string; source: string; shortCircuit?: boolean }> {
-    if (url.startsWith('file:') && new URL(url).pathname.endsWith('.ts')) {
-        const filePath = fileURLToPath(url);
-        const code = readFileSync(filePath, 'utf8');
-        const result = await transform(code, { loader: 'ts', format: 'esm', sourcefile: filePath });
-        return { format: 'module', source: result.code, shortCircuit: true };
+    return loadTypeScript(url) ?? nextLoad(url, context);
+}
+
+/** The temporary in-process hooks used by document planning are synchronous. */
+export function loadTypeScript(url: string) {
+    if (!url.startsWith('file:') || !new URL(url).pathname.endsWith('.ts')) {
+        return undefined;
     }
-    return nextLoad(url, context);
+    const filePath = fileURLToPath(url);
+    const code = readFileSync(filePath, 'utf8');
+    const result = transformSync(code, { loader: 'ts', format: 'esm', sourcefile: filePath });
+
+    return { format: 'module', source: result.code, shortCircuit: true } as const;
 }

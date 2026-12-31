@@ -218,10 +218,7 @@ export const assetsStage: Stage<BuildContext> = async (ctx: BuildContext): Promi
     ctx.store.videoHash = videoHash;
 
     // Copy static config files.
-    const copied = await copyConfigFiles(configDir, ctx.outDir);
-    if (ctx.store.currentTarget?.output) {
-        ctx.store.configFiles = copied;
-    }
+    ctx.store.configFiles = await copyConfigFiles(configDir, ctx.outDir);
 
     ctx.store.assetRepos = { available, missing };
 };

@@ -123,7 +123,7 @@ async function collectImagePaths(dirPath: string, state: ImageBuilderState): Pro
 }
 
 /** Determine the output subdirectory for an image extension. */
-function outputSubdirFor(ext: string, outDir: string): string {
+export function outputSubdirFor(ext: string, outDir: string): string {
     if (ext === SVG_FORMAT) {
         return path.join(outDir, 'svg');
     }

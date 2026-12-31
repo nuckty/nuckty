@@ -19,7 +19,7 @@ interface OutputTarget {
 }
 
 /** Resolve existing ancestors too, so a missing child below a symlink is checked. */
-function canonicalPath(input: string): string {
+export function canonicalPath(input: string): string {
     const absolute = path.resolve(input);
     try {
         return realpathSync(absolute);
@@ -50,7 +50,7 @@ function contains(parent: string, child: string): boolean {
     return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
-function overlaps(left: string, right: string): boolean {
+export function overlaps(left: string, right: string): boolean {
     return contains(left, right) || contains(right, left);
 }
 

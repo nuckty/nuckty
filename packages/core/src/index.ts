@@ -61,8 +61,10 @@ export { getBuildConfig } from './utils/build-config.js';
 export type { BuildConfigSnapshot } from './utils/build-config.js';
 
 // Build entry point (used by the CLI).
-export { runBuild } from './build.js';
-export type { BuildCommand } from './build.js';
+export { runBuild, resolveDocumentPlan } from './build.js';
+export type { BuildCommand, DocumentPlan } from './build.js';
+export { prepareDocument, prepareAssets, prepareTemplates } from './document/prepare.js';
+export type { DocumentManifest } from './document/prepare.js';
 
 // Consumer artifact destination validation before filesystem access.
 export { assertArtifactPath } from './stages/artifact-path.js';

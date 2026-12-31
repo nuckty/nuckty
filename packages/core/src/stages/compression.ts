@@ -1,13 +1,9 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import type { Dirent } from 'node:fs';
-import { brotliCompress, constants, gzip } from 'node:zlib';
-import { promisify } from 'node:util';
+import { encode } from '../runtime.js';
 import { assertArtifactPath } from './artifact-path.js';
 import type { Stage, BuildContext } from '../pipeline/pipeline.js';
-
-const brotliCompressAsync = promisify(brotliCompress);
-const gzipAsync = promisify(gzip);
 
 const COMPRESSIBLE_EXTENSIONS = ['.html', '.css', '.js', '.svg', '.xml', '.txt'];
 const SKIP_DIRS = new Set(['brotli', 'gzip']);
@@ -74,8 +70,8 @@ async function compressFile(file: string, siteDir: string): Promise<void> {
 
     const flatFilename = getFlatFilename(file);
 
-    const brotli = await compressBrotliQuality11(content);
-    const gz = await compressGzipLevel9(content);
+    const brotli = await encode(content, 'br');
+    const gz = await encode(content, 'gzip');
 
     const brotliPath = path.join(siteDir, 'brotli', `${flatFilename}.br`);
     const gzipPath = path.join(siteDir, 'gzip', `${flatFilename}.gz`);
@@ -89,23 +85,6 @@ async function compressFile(file: string, siteDir: string): Promise<void> {
         fs.writeFile(brotliPath, brotli),
         fs.writeFile(gzipPath, gz),
     ]);
-}
-
-/** Brotli at quality 11 (maximum). */
-async function compressBrotliQuality11(content: Buffer): Promise<Buffer> {
-    return (await brotliCompressAsync(content, {
-        params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
-    })) as Buffer;
-}
-
-/** Gzip at level 9, OS byte (byte 9) normalized to 0xFF for determinism. */
-async function compressGzipLevel9(content: Buffer): Promise<Buffer> {
-    const out = (await gzipAsync(content, { level: 9 })) as Buffer;
-    // Normalize OS byte (index 9) to 0xFF (unknown) for cross-platform determinism.
-    // Different OS markers change compressed hashes and can cause unnecessary
-    // uploads between build hosts; the manifest still describes its own bytes.
-    out[9] = 0xff;
-    return out;
 }
 
 /**

@@ -1,4 +1,7 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { registerHooks } from 'node:module';
 import path from 'node:path';
+import { loadTypeScript, typescriptSibling } from './bin/loader.js';
 import { Pipeline, type BuildContext } from './pipeline/pipeline.js';
 import { NucktyEnv } from './env/env.js';
 import { loadPlugins } from './env/loader.js';
@@ -6,13 +9,65 @@ import { loadConfig } from './env/config.js';
 import { allTargets, resolveTarget, type NucktyConfig, type Target } from './targets/config.js';
 import { verifyStatic } from './stages/static.js';
 import { registerDefaultStages } from './stages/index.js';
-import { loadBlocks } from './blocks/loader.js';
+import { registerBlocks, resolveBlocks } from './blocks/loader.js';
 import { loadBuildConfig, type BuildConfigSnapshot } from './utils/build-config.js';
 import { preflightOutDirs } from './utils/outdir-preflight.js';
 import { externalRepoName } from './utils/external.js';
-import { Templates } from './bem/templates.js';
-import { runWithTemplates } from './bem/template-context.js';
-import markdownTemplates from './markdown/templates.js';
+import { documentTemplates } from './document/render.js';
+
+async function targetEnvironment(cwd: string, config: NucktyConfig, snapshot: BuildConfigSnapshot) {
+    const env = new NucktyEnv();
+    await loadPlugins(env, config.ext ?? [], { cwd });
+
+    for (const level of snapshot.levels) {
+        env.levels.add(level);
+    }
+
+    return env;
+}
+
+function documentPlan(cwd: string, target: Target, env: NucktyEnv, snapshot: BuildConfigSnapshot) {
+    const levels = env.levels.list();
+
+    return { cwd, target, levels, snapshot, ...resolveBlocks(cwd, levels, snapshot.site.bundles) };
+}
+
+export type DocumentPlan = ReturnType<typeof documentPlan>;
+
+async function withTypeScript<T>(load: () => Promise<T>): Promise<T> {
+    // Hooks are process-wide. Only handle imports in this build's async chain.
+    const active = new AsyncLocalStorage<boolean>();
+    const hooks = registerHooks({
+        resolve(request, context, next) {
+            const url = active.getStore() && typescriptSibling(request, context.parentURL);
+
+            return url ? { url, format: 'module', shortCircuit: true } : next(request, context);
+        },
+        load(url, context, next) {
+            return (active.getStore() && loadTypeScript(url)) || next(url, context);
+        },
+    });
+
+    try {
+        return await active.run(true, load);
+    } finally {
+        hooks.deregister();
+        active.disable();
+    }
+}
+
+export async function resolveDocumentPlan({ cwd, target }: { cwd: string; target?: string }): Promise<DocumentPlan> {
+    cwd = path.resolve(cwd);
+
+    return withTypeScript(async () => {
+        const config = await loadConfig(cwd);
+        const selected = resolveTarget(config, target);
+        const snapshot = loadBuildConfig(cwd, selected.configDir);
+        const env = await targetEnvironment(cwd, config, snapshot);
+
+        return documentPlan(cwd, selected, env, snapshot);
+    });
+}
 
 export interface BuildCommand {
     command: 'build';
@@ -25,8 +80,10 @@ export interface BuildCommand {
  * the pipeline for each target.
  */
 export async function runBuild(cmd: BuildCommand): Promise<void> {
-    const config = await loadConfig(cmd.cwd);
-    await runBuildTargets(config, cmd);
+    await withTypeScript(async () => {
+        const config = await loadConfig(cmd.cwd);
+        await runBuildTargets(config, cmd);
+    });
 }
 
 async function runBuildTargets(config: NucktyConfig, cmd: BuildCommand): Promise<void> {
@@ -49,12 +106,8 @@ async function runBuildTargets(config: NucktyConfig, cmd: BuildCommand): Promise
     });
 
     for (const target of targets) {
-        const env = new NucktyEnv();
-        await loadPlugins(env, config.ext ?? [], { cwd: cmd.cwd });
         const snapshot = snapshots.get(target.name)!;
-        for (const level of snapshot.levels) {
-            env.levels.add(level);
-        }
+        const env = await targetEnvironment(cmd.cwd, config, snapshot);
         inputs.push(...env.levels.list());
         const pipeline = registerDefaultStages(new Pipeline(), target);
         env.pipeline.flush(pipeline);
@@ -71,18 +124,9 @@ async function runBuildTargets(config: NucktyConfig, cmd: BuildCommand): Promise
 }
 
 async function buildOne(config: NucktyConfig, target: Target, cwd: string, env: NucktyEnv, snapshot: BuildConfigSnapshot, pipeline: Pipeline): Promise<void> {
-    // Each build owns its template collection. The loader invokes block
-    // declarations inside a scoped context read by the public `block()` API.
-    const templates = new Templates();
-    runWithTemplates(templates, markdownTemplates);
-
-    // Load blocks by BEM deps (bemdecl-driven). Bundles come from
-    // config/site.json. `blockDeps` (the per-bundle entity lists) feeds the
-    // CSS/JS stages so they bundle by deps without re-reading the bemdecl files.
-    const bundles = snapshot.site.bundles;
-    const blockDeps = bundles.length > 0
-        ? await loadBlocks(templates, cwd, env.levels.list(), bundles)
-        : {};
+    const { entries, blockDeps } = documentPlan(cwd, target, env, snapshot);
+    const templates = documentTemplates();
+    await registerBlocks(templates, entries);
 
     const buildDir = path.join(cwd, '.build');
     const outDir = path.join(cwd, target.outDir);

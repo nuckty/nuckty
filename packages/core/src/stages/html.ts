@@ -14,13 +14,22 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { assertArtifactPath } from './artifact-path.js';
 import type { Stage, BuildContext } from '../pipeline/pipeline.js';
-import { render } from '../bem/render.js';
+import { renderDocument } from '../document/render.js';
 import { projectHtml, recordStaticPage, staticLayout } from './static.js';
 import { publicationPath, resolveAlternates, type Target, type Alternates } from '../targets/config.js';
 import type { SitemapPage } from './types.js';
 import { parseIndentedSitemap, processSitemap } from './sitemap.js';
 import { loadBuildConfig } from '../utils/build-config.js';
-import type { DocumentData } from '../document/document.js';
+import type { DocumentAssets, DocumentData } from '../document/document.js';
+
+export function documentAssets(ctx: BuildContext): DocumentAssets {
+    return {
+        css: ctx.store.cssHash ?? {},
+        js: ctx.store.jsHash ?? {},
+        images: ctx.store.imageMapping ?? {},
+        videos: ctx.store.videoHash ?? {},
+    };
+}
 
 export const htmlStage: Stage<BuildContext> = async (ctx: BuildContext): Promise<void> => {
     const sitemap = ctx.store.sitemap;
@@ -28,13 +37,7 @@ export const htmlStage: Stage<BuildContext> = async (ctx: BuildContext): Promise
         return;
     }
 
-    const assets = {
-        css: ctx.store.cssHash ?? {},
-        js: ctx.store.jsHash ?? {},
-        images: ctx.store.imageMapping ?? {},
-        videos: ctx.store.videoHash ?? {},
-    };
-
+    const assets = documentAssets(ctx);
     const layout = ctx.store.currentTarget?.output ? staticLayout(ctx) : undefined;
     if (layout) {
         ctx.cache.set('staticLayout', layout);
@@ -85,7 +88,7 @@ export const htmlStage: Stage<BuildContext> = async (ctx: BuildContext): Promise
         }
 
         const document = await ctx.env.document.render(data);
-        let html = render(document, { templates, document: true }) as string;
+        let html = renderDocument(document, templates);
         const name = layout ? layout.routes.get(url)! : urlToFlat(url);
         if (layout) {
             html = projectHtml(html, name, layout.routes, layout.files, assets.images, currentTarget?.output?.type, page.file);

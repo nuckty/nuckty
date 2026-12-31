@@ -18,7 +18,7 @@
 import type { BemNode } from './types.js';
 import type { Modes, Predicate, Template } from './template-types.js';
 import { Templates } from './templates.js';
-import { currentTemplates } from './template-context.js';
+import { currentScope, type TemplateScope } from './template-context.js';
 
 type Selection = Omit<Template, 'modes' | 'order'>;
 type TypedPredicate<P> = (node: BemNode & { props?: P }) => boolean;
@@ -39,11 +39,18 @@ function both(first: Predicate | undefined, second: Predicate): Predicate {
     return first ? (node) => first(node) && second(node) : second;
 }
 
-function entry<P>(templates: Templates, selection: Selection): BlockEntry<P> {
+function assertActive(scope: TemplateScope | undefined): asserts scope is { templates: Templates } {
+    if (!scope?.templates) {
+        throw new Error('nuckty/bem: block() can only be called while loading templates');
+    }
+}
+
+function entry<P>(scope: TemplateScope, selection: Selection): BlockEntry<P> {
     const register = (modes: Modes<P>, predicate?: Predicate): void => {
         const declared: Selection = predicate ? { ...selection, predicate: both(selection.predicate, predicate) } : selection;
 
-        templates.add({ ...declared, modes: modes as Modes });
+        assertActive(scope);
+        scope.templates.add({ ...declared, modes: { ...modes } as Modes });
     };
     const terminator = ((bodyOrPredicate: Modes<P> | TypedPredicate<P>, body?: Modes<P>): void => {
         if (typeof bodyOrPredicate !== 'function') {
@@ -61,14 +68,14 @@ function entry<P>(templates: Templates, selection: Selection): BlockEntry<P> {
             throw new Error(`nuckty/bem: block('${selection.block}').mod() cannot be followed by .elem(); select the element first`);
         }
 
-        return entry<P>(templates, { ...selection, elem: name });
+        return entry<P>(scope, { ...selection, elem: name });
     };
     terminator.mod = (name, value) => {
         const { modVal: _previous, ...rest } = selection;
 
-        return entry<P>(templates, { ...rest, modName: name, ...(value === undefined ? {} : { modVal: value }) });
+        return entry<P>(scope, { ...rest, modName: name, ...(value === undefined ? {} : { modVal: value }) });
     };
-    terminator.when = (predicate) => entry<P>(templates, { ...selection, predicate: both(selection.predicate, predicate as Predicate) });
+    terminator.when = (predicate) => entry<P>(scope, { ...selection, predicate: both(selection.predicate, predicate as Predicate) });
     terminator.replace = (fn) => register({ replace: fn } as Modes<P>);
     terminator.wrap = (fn) => register({ wrap: fn } as Modes<P>);
     terminator.def = (fn) => register({ def: fn } as Modes<P>);
@@ -78,7 +85,7 @@ function entry<P>(templates: Templates, selection: Selection): BlockEntry<P> {
 
 /** Create a block function bound to a template collection. */
 export function createBlockFor<P = Record<string, unknown>>(templates: Templates): (name: string) => BlockEntry<P> {
-    return (name) => entry<P>(templates, { block: name });
+    return (name) => entry<P>({ templates }, { block: name });
 }
 
 /**
@@ -86,11 +93,8 @@ export function createBlockFor<P = Record<string, unknown>>(templates: Templates
  * loaded. The generic `<P>` types `node.props` in mode callbacks.
  */
 export function block<P = Record<string, unknown>>(name: string): BlockEntry<P> {
-    const templates = currentTemplates();
+    const scope = currentScope();
+    assertActive(scope);
 
-    if (!templates) {
-        throw new Error('nuckty/bem: block() can only be called while loading templates');
-    }
-
-    return createBlockFor<P>(templates)(name);
+    return entry<P>(scope, { block: name });
 }
