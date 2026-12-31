@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import type { Stage, BuildContext } from '../pipeline/pipeline.js';
-import { loadRemark } from '../lazy.js';
+import { createMarkdown } from '../lazy.js';
 import { buildAnchorMap, resolvePageAnchors } from '../markdown/resolve-anchors.js';
 import { resolveBuildFile } from './artifact-path.js';
 import { getBuildConfig } from '../utils/build-config.js';
@@ -352,9 +352,7 @@ export const sitemapStage: Stage<BuildContext> = async (ctx: BuildContext): Prom
             const content = await fs.readFile(realPath, 'utf8');
             const imageMapping = ctx.store.imageMapping;
             const downloads = ctx.store.downloads;
-            // Use installed ESM here: extension plugins can share VFile and built-in attachers.
-            const parser = await import('../markdown/parser.js');
-            const { tree, headings } = loadRemark().createMarkdown({
+            const { tree, headings } = createMarkdown({
                 md2url: result.md2url,
                 md2urls: result.md2urls,
                 currentUrl: url,
@@ -368,7 +366,7 @@ export const sitemapStage: Stage<BuildContext> = async (ctx: BuildContext): Prom
                 ...(imageMapping ? { imageMapping } : {}),
                 ...(downloads ? { downloads } : {}),
                 ...(ctx.lang ? { lang: ctx.lang } : {}),
-            }, parser).render(content);
+            }).render(content);
             const updated: SitemapPage = {
                 ...pageData,
                 tree,

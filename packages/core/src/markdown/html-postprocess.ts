@@ -1,10 +1,7 @@
 /** Rewrite raw image URLs without changing authored HTML or literal code. */
-import { createRequire } from 'node:module';
+import { decodeHTMLAttribute } from 'entities/decode';
 import { transformImagePathShared, type ImageMappingEnv } from './image-mapping.js';
 import { escapeAttr } from '../bem/html/escape.js';
-
-// Use the separate CommonJS export even when an extension is importing the ESM decoder.
-const { decodeHTMLAttribute }: typeof import('entities/decode') = createRequire(import.meta.url)('entities/decode');
 
 export function postprocessHtml(html: string, imageEnv?: ImageMappingEnv): string {
     if (!imageEnv) {

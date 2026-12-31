@@ -4,9 +4,9 @@ Page text is written in Markdown. The engine converts Markdown into a `BEMTree` 
 
 The remark/unified stack does the parsing: first micromark scans the text, then remark builds mdast — a typed Markdown tree. The [Markdown engine decision](../why/markdown.md) explains why not markdown-it.
 
-The [sitemap](sitemap.md) stage loads the installed remark packages asynchronously. When an extension and the core resolve the same packages, they share `VFile` and the built-in remark plugins. Extension modules can use top-level `await` and `register` can be asynchronous. The Markdown transforms themselves must finish synchronously.
+Direct calls to `createMarkdown()` and the [sitemap](sitemap.md) stage use the same parser. The core loads it on first use and creates a new processor for each call. Extensions can import the same libraries concurrently, use top-level `await` and register asynchronously. Markdown transforms must finish synchronously.
 
-Unlike rc.6, a direct call to `createMarkdown()` loads a private copy of the parser. It can run while an extension imports the same libraries. In `remarkPlugins`, use the file’s methods and properties: `file instanceof VFile` with an independently imported constructor returns `false`. Passing the same function twice still registers it once. An imported `remark-parse`, `remark-gfm` or `remark-directive` is a different function from the built-in copy and registers separately. Omit these three from the list. The package includes the parser’s licenses in `dist/markdown/NOTICES.txt`.
+When the core and an extension resolve the same modules, they share the `VFile` and `VFileMessage` constructors. As in rc.6, `unified` registers the same function only once. This includes the built-in remark plugins `remark-parse`, `remark-gfm` and `remark-directive`. Separate installations can have different functions and constructors.
 
 ## What the core supports
 

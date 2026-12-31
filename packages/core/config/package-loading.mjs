@@ -12,34 +12,16 @@ const dist = join(root, 'dist') + sep;
 const files = new Set();
 const requests = new Set();
 const sources = new Map();
-const standalone = 'markdown/standalone.js';
 
 // Match the actual distributed chunks, not a second diagnostic build.
 for (const name of readdirSync(join(root, 'dist'), { recursive: true })) {
-    assert.doesNotMatch(name, /metafile/);
+    assert.doesNotMatch(name, /metafile|^markdown\/(standalone\.|parser\.|NOTICES\.txt)/);
 
     if (name.endsWith('.js.map')) {
         const map = join(root, 'dist', name);
         const inputs = JSON.parse(readFileSync(map, 'utf8')).sources;
-        const bundled = inputs.filter(input => input.includes('/node_modules/'));
-        const own = inputs.filter(input => !bundled.includes(input));
-        assert.ok(own.every(input => /^(\.\.\/)+src\//.test(input)), `Unknown source in ${name}`);
-        const code = own.map(input => input.split('src/')[1]);
-
-        if (name === `${standalone}.map`) {
-            const notices = readFileSync(join(dist, 'markdown/NOTICES.txt'), 'utf8');
-            const packages = new Set(bundled.map(input => input.split('/node_modules/').at(-1).split('/')[0]));
-            for (const pkg of ['unified', 'remark-gfm', 'remark-parse', 'remark-directive', 'vfile', 'unist-util-visit']) {
-                assert.ok(packages.has(pkg), `Missing parser dependency: ${pkg}`);
-            }
-            for (const pkg of packages) {
-                assert.ok(notices.includes(`${pkg}@`), `Missing notice: ${pkg}`);
-            }
-            assert.deepEqual(code, ['markdown/parser.ts']);
-            code.push(standalone);
-        } else {
-            assert.deepEqual(bundled, [], `Bundled dependency in ${name}`);
-        }
+        assert.ok(inputs.every(input => /^(\.\.\/)+src\//.test(input)), `Unexpected bundled source in ${name}`);
+        const code = inputs.map(input => input.split('src/')[1]);
         sources.set(map.slice(0, -4), code);
     }
 }
@@ -135,9 +117,7 @@ async function worker(isolated) {
     light(true);
 
     if (isolated) {
-        const md = core.createMarkdown();
-        assert.equal(md.render('# Isolated').headings[0].anchor, 'isolated');
-        assert.throws(() => md.render('<img src="a">'), /entities/);
+        assert.throws(() => core.createMarkdown(), { code: 'ERR_MODULE_NOT_FOUND' });
         await assert.rejects(core.resolveDocumentPlan({ cwd: process.cwd() }), /esbuild/);
         assert.equal(a.renderDocument(tree), html);
     }
@@ -149,16 +129,18 @@ async function markdown() {
     assert.equal(b.render('# Hello World').headings[0].anchor, 'hello::world');
     assert.equal(a.render('# Hello World').headings[0].anchor, 'hello-world');
     const { packages, code, addons } = graph();
-    assert.ok(code.has(standalone) && code.has('markdown/parser.ts'));
-    assert.deepEqual([...packages], []);
+    for (const pkg of ['unified', 'remark-parse', 'remark-gfm', 'remark-directive', 'vfile', 'unist-util-visit']) {
+        assert.ok(packages.has(pkg), `Missing external dependency: ${pkg}`);
+    }
+    assert.ok(!packages.has('parse5') && !packages.has('lightningcss') && !packages.has('esbuild'));
     assert.ok(code.has('markdown/remark.ts') && !code.has('build.ts') && !code.has('document/prepare.ts'));
     assert.ok(!code.has('markdown/html-postprocess.ts') && !packages.has('entities'));
     assert.deepEqual(core.createMarkdown({ imageMapping: { 'a&b.svg': 'ok.svg' } }).render('<img src="a&amp;b.svg">').tree,
         [{ raw: '<img src="/ok.svg">' }]);
-    assert.deepEqual([...graph().packages], ['entities']);
+    assert.deepEqual(graph().packages.difference(packages), new Set(['entities']));
     assert.ok(graph().code.has('markdown/html-postprocess.ts'));
-    assert.ok(files.has(require.resolve('entities/decode')));
-    assert.ok(!files.has(fileURLToPath(import.meta.resolve('entities/decode'))));
+    assert.ok(files.has(fileURLToPath(import.meta.resolve('entities/decode'))));
+    assert.ok(!files.has(require.resolve('entities/decode')));
     assert.deepEqual(addons, []);
     assert.ok(!requests.has('zlib'));
 
@@ -290,7 +272,7 @@ async function prepare() {
     const plans = await Promise.all(dirs.map(cwd => core.resolveDocumentPlan({ cwd })));
     const plan = graph();
     assert.deepEqual([...plan.packages], ['esbuild']);
-    assert.ok(!plan.code.has('document/prepare.ts') && !plan.code.has('markdown/parser.ts'));
+    assert.ok(!plan.code.has('document/prepare.ts') && !plan.code.has('markdown/remark.ts'));
     assert.deepEqual(plan.addons, []);
     await core.prepareTemplates(plans[0], 'templates');
     const templates = graph();
@@ -301,11 +283,11 @@ async function prepare() {
     await assert.rejects(core.prepareDocument(plans[0], { releaseDir: 'release' }), /new output/);
     const assets = graph();
     assert.ok(assets.packages.has('lightningcss') && !assets.packages.has('parse5') && !assets.packages.has('remark-parse'));
-    assert.ok(!assets.code.has('markdown/parser.ts'));
+    assert.ok(!assets.code.has('markdown/remark.ts'));
     assert.ok(assets.code.has('stages/css.ts') && !assets.code.has('stages/sitemap.ts'));
     await Promise.all(dirs.map(cwd => core.runBuild({ command: 'build', cwd })));
     const build = graph();
-    assert.ok(build.code.has('markdown/parser.ts') && !build.code.has(standalone));
+    assert.ok(build.code.has('markdown/remark.ts'));
     assert.ok(!build.packages.has('parse5') && build.packages.has('remark-parse') && build.packages.has('unified'));
     assert.match(readFileSync('b/site/html/index.html', 'utf8'), /<section /);
     const html = readFileSync('a/site/html/index.html');
