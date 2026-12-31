@@ -5,6 +5,7 @@ import type { BEMTree } from './bem/types.js';
 import { documentTemplates, renderDocument } from './document/render.js';
 
 // Template imports are redirected here when preparing the registration module.
+export { registerTemplateModule } from './bem/template-context.js';
 export { block } from './bem/api.js';
 export { attributes, b } from './bem/compose.js';
 

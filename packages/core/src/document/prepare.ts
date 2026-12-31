@@ -164,10 +164,10 @@ export async function prepareTemplates(plan: DocumentPlan, privateDir: string): 
     const dir = await directory(plan.cwd, privateDir);
     const file = path.join(dir, 'register.mjs');
     const imports = plan.entries.map((entry, i) => `import t${i} from ${JSON.stringify(entry)};`);
-    const calls = plan.entries.map((_, i) => `await t${i}();`);
+    const calls = plan.entries.map((_, i) => `await registerTemplateModule(t${i});`);
     const result = await build({
         stdin: {
-            contents: [...imports, 'export default async function register() {', ...calls, '}'].join('\n'),
+            contents: ["import { registerTemplateModule } from '@nuckty/core/runtime';", ...imports, 'export default async function register() {', ...calls, '}'].join('\n'),
             resolveDir: plan.cwd,
         },
         bundle: true,

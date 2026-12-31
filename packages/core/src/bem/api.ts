@@ -18,7 +18,7 @@
 import type { BemNode } from './types.js';
 import type { Modes, Predicate, Template } from './template-types.js';
 import { Templates } from './templates.js';
-import { currentScope, type TemplateScope } from './template-context.js';
+import { activeTemplates, currentScope, type TemplateScope } from './template-context.js';
 
 type Selection = Omit<Template, 'modes' | 'order'>;
 type TypedPredicate<P> = (node: BemNode & { props?: P }) => boolean;
@@ -39,18 +39,14 @@ function both(first: Predicate | undefined, second: Predicate): Predicate {
     return first ? (node) => first(node) && second(node) : second;
 }
 
-function assertActive(scope: TemplateScope | undefined): asserts scope is { templates: Templates } {
-    if (!scope?.templates) {
-        throw new Error('nuckty/bem: block() can only be called while loading templates');
-    }
-}
-
 function entry<P>(scope: TemplateScope, selection: Selection): BlockEntry<P> {
+    activeTemplates(scope);
     const register = (modes: Modes<P>, predicate?: Predicate): void => {
         const declared: Selection = predicate ? { ...selection, predicate: both(selection.predicate, predicate) } : selection;
 
-        assertActive(scope);
-        scope.templates.add({ ...declared, modes: { ...modes } as Modes });
+        const body = { ...modes } as Modes;
+
+        activeTemplates(scope).add({ ...declared, modes: body });
     };
     const terminator = ((bodyOrPredicate: Modes<P> | TypedPredicate<P>, body?: Modes<P>): void => {
         if (typeof bodyOrPredicate !== 'function') {
@@ -93,8 +89,5 @@ export function createBlockFor<P = Record<string, unknown>>(templates: Templates
  * loaded. The generic `<P>` types `node.props` in mode callbacks.
  */
 export function block<P = Record<string, unknown>>(name: string): BlockEntry<P> {
-    const scope = currentScope();
-    assertActive(scope);
-
-    return entry<P>(scope, { block: name });
+    return entry<P>(currentScope(), { block: name });
 }

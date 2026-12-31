@@ -54,6 +54,80 @@ test('synchronous registration closes before detached microtasks run', async () 
     assert.doesNotMatch(renderer.renderDocument({ block: 'note', mods: { active: true } }), /aside/);
 });
 
+test('settlement revokes selectors and inherited operations before the first queued reaction', async () => {
+    for (const fail of [false, true]) {
+        const attempts: string[] = [];
+        const pending = createRenderer(async () => {
+            const saved = block('card');
+            const { wrap } = saved;
+            await Promise.resolve();
+            await new Promise<void>(resolve => setImmediate(resolve));
+            saved({ tag: 'article' });
+            queueMicrotask(() => {
+                for (const add of [() => saved({ tag: 'strong' }), () => saved.mod('old'),
+                    () => wrap(() => ({ tag: 'b' })), () => block('card')({ tag: 'strong' })]) {
+                    try {
+                        add();
+                        attempts.push('accepted');
+                    } catch (error) {
+                        attempts.push(String(error));
+                    }
+                }
+            });
+
+            if (fail) {
+                throw new Error('registration failed');
+            }
+        });
+
+        if (fail) {
+            await assert.rejects(pending, /registration failed/);
+        } else {
+            assert.match((await pending).renderDocument({ block: 'card' }), /<article /);
+        }
+        assert.equal(attempts.length, 4);
+        for (const attempt of attempts) {
+            assert.match(attempt, /loading templates/);
+        }
+    }
+});
+
+test('a newly created promise can adopt work and closes immediately upon settlement', async () => {
+    let resume!: () => void;
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    let late!: Promise<void>;
+    const pending = createRenderer(() => {
+        const saved = block('card');
+        const work = gate.then(() => saved({ tag: 'article' }));
+        const result = new Promise<void>(resolve => resolve(work));
+        late = result.then(() => {
+            assert.throws(() => saved({ tag: 'strong' }), /loading templates/);
+        });
+
+        return result;
+    });
+    resume();
+    assert.match((await pending).renderDocument({ block: 'card' }), /<article /);
+    await late;
+});
+
+test('returning a previously created promise closes access on return but preserves errors', async () => {
+    for (const prior of [Promise.resolve(), Promise.reject(new Error('prior failure'))]) {
+        let late!: Promise<void>;
+        const pending = createRenderer(() => {
+            const saved = block('card');
+            late = Promise.resolve().then(() => {
+                assert.throws(() => saved({ tag: 'strong' }), /loading templates/);
+                assert.throws(() => block('card'), /loading templates/);
+            });
+
+            return prior;
+        });
+        await prior.then(() => pending, () => assert.rejects(pending, /prior failure/));
+        await late;
+    }
+});
+
 test('plain Node plans CLI configs with missing .js imports but prefers real JavaScript', async t => {
     const cwd = await mkdtemp(path.join(tmpdir(), 'nuckty-plan-'));
     t.after(() => rm(cwd, { recursive: true, force: true }));
@@ -222,7 +296,13 @@ test('prepare independently without pages, then run with just the compiled runti
     }
 
     await writeFile(path.join(card, 'card.nu.ts'), `import { block } from '@nuckty/core';
-        export default function templates(): void { block('card')({ tag: 'article' }); }`);
+        export default function templates(): void {
+            const saved = block('card');
+            saved({ tag: 'article' });
+            queueMicrotask(() => {
+                try { saved({ tag: 'strong' }); } catch {}
+            });
+        }`);
     const register = await prepareTemplates(plan, privateDir);
     const worker = path.join(cwd, 'worker');
     const core = path.join(worker, 'node_modules/@nuckty/core');
