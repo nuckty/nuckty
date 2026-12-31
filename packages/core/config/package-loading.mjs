@@ -1,0 +1,202 @@
+/** Copy next to an installed core. Never import it before installing the hooks. */
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { createRequire, registerHooks } from 'node:module';
+import { join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const root = realpathSync('node_modules/@nuckty/core');
+const dist = join(root, 'dist') + sep;
+const files = new Set();
+const requests = new Set();
+const sources = new Map();
+
+// Match the actual distributed chunks, not a second diagnostic build.
+for (const name of readdirSync(join(root, 'dist'), { recursive: true })) {
+    assert.doesNotMatch(name, /metafile/);
+
+    if (name.endsWith('.js.map')) {
+        const map = join(root, 'dist', name);
+        const inputs = JSON.parse(readFileSync(map, 'utf8')).sources;
+        assert.ok(inputs.every(input => /^(\.\.\/)+src\//.test(input)), `Bundled dependency in ${name}`);
+        sources.set(map.slice(0, -4), inputs.map(input => input.split('src/')[1]));
+    }
+}
+assert.equal([...sources.values()].filter(inputs => inputs.includes('bem/template-context.ts')).length, 1);
+registerHooks({
+    resolve(name, context, next) {
+        requests.add(name.replace(/^node:/, ''));
+
+        return next(name, context);
+    },
+    load(url, context, next) {
+        if (url.startsWith('file:')) {
+            files.add(fileURLToPath(url));
+        }
+
+        return next(url, context);
+    },
+});
+
+function graph() {
+    const packages = new Set();
+    const code = new Set();
+    const addons = [];
+
+    for (const file of new Set([...files, ...Object.keys(require.cache)])) {
+        if (file.endsWith('.node')) {
+            addons.push(file);
+        }
+        if (file.startsWith(dist) && file.endsWith('.js')) {
+            assert.ok(sources.has(file), `Unmapped chunk: ${file}`);
+            for (const input of sources.get(file)) {
+                code.add(input);
+            }
+        } else if (file !== join(root, 'package.json')) {
+            const pkg = file.split(`${sep}node_modules${sep}`).at(-1);
+
+            if (pkg !== file) {
+                packages.add(pkg.split(sep).slice(0, pkg.startsWith('@') ? 2 : 1).join('/'));
+            }
+        }
+    }
+
+    return { packages, code, addons };
+}
+
+function light(compressed = false) {
+    const { packages, code, addons } = graph();
+    assert.deepEqual([...packages], []);
+    assert.deepEqual(addons, []);
+    assert.equal(requests.has('zlib'), compressed);
+    assert.equal(code.has('document/compress.ts'), compressed);
+    assert.ok(code.has('bem/template-context.ts'));
+    assert.doesNotMatch([...code].join('\n'), /^(build\.|blocks\/|env\/(config|loader)|document\/prepare|bin\/loader|markdown\/(remark|html-postprocess)|stages\/(?!artifact-path))/m);
+}
+
+const core = await import('@nuckty/core');
+light();
+assert.equal(globalThis[Symbol.for('nuckty.templates.context')], undefined);
+assert.deepEqual(Object.keys(require('@nuckty/core/package.json').exports).sort(), ['.', './browser', './package.json']);
+await assert.rejects(import('@nuckty/core/runtime'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
+const arity = {
+    DocumentFacade: 0, NucktyEnv: 0, Pipeline: 0, Templates: 0, allTargets: 1, assertArtifactPath: 1,
+    attributes: 2, b: 2, block: 1, createMarkdown: 0, defineNucktyConfig: 1, externalRepoName: 1,
+    generateFileHash: 1, generateNginxConfig: 1, getBuildConfig: 1, isToolingDirectory: 1, loadConfig: 1,
+    loadPlugins: 3, markdownTemplates: 0, parseExternalSources: 1, render: 2, resolveAlternates: 4,
+    resolveTarget: 2, runBuild: 1, runWithTemplates: 2, transformImagePathShared: 2, validateCommandArgs: 2,
+    createRenderer: 1, encode: 2, prepareAssets: 2, prepareDocument: 2, prepareTemplates: 2, resolveDocumentPlan: 1,
+};
+assert.deepEqual(Object.fromEntries(Object.entries(core).map(([key, fn]) => [key, fn.length])), arity);
+
+async function worker(isolated) {
+    const { default: register } = await import('./a/release/private/register.mjs');
+    const [a, b, c] = await Promise.all([core.createRenderer(register), core.createRenderer(async () => {
+        await Promise.resolve();
+        core.block('report')({ tag: 'aside' });
+    }), core.createRenderer(register)]);
+    const tree = { block: 'report', content: 'A & B' };
+    const html = a.renderDocument(tree);
+    assert.match(html, /<main class=report>A &amp; B<\/main>/);
+    assert.equal(c.renderDocument(tree), html);
+    assert.match(b.renderDocument(tree), /<aside /);
+    assert.throws(() => core.block('report'), /loading templates/);
+    await assert.rejects(core.createRenderer(async () => { throw new Error('bad registration'); }), /bad registration/);
+    light();
+    const bytes = Buffer.from(html);
+    assert.deepEqual(bytes, readFileSync('a/site/html/index.html'));
+    assert.deepEqual(await core.encode(bytes, 'identity'), bytes);
+    light();
+    const [br, gz, again] = await Promise.all(['br', 'gzip', 'br'].map(encoding => core.encode(bytes, encoding)));
+    assert.deepEqual(br, again);
+    assert.deepEqual(br, readFileSync('a/site/brotli/index.html.br'));
+    assert.deepEqual(gz, readFileSync('a/site/gzip/index.html.gz'));
+    light(true);
+
+    if (isolated) {
+        assert.throws(() => core.createMarkdown(), /Cannot find (package|module)/);
+        await assert.rejects(core.resolveDocumentPlan({ cwd: process.cwd() }), /esbuild/);
+        assert.equal(a.renderDocument(tree), html);
+    }
+}
+
+function markdown() {
+    const a = core.createMarkdown();
+    const b = core.createMarkdown({ slugify: { separator: '::' } });
+    assert.equal(b.render('# Hello World').headings[0].anchor, 'hello::world');
+    assert.equal(a.render('# Hello World').headings[0].anchor, 'hello-world');
+    const { packages, code, addons } = graph();
+    assert.ok(packages.has('remark-parse') && packages.has('unified'));
+    assert.ok(!packages.has('lightningcss') && !packages.has('esbuild') && !packages.has('parse5'));
+    assert.ok(code.has('markdown/remark.ts') && !code.has('build.ts') && !code.has('document/prepare.ts'));
+    assert.deepEqual(addons, []);
+    assert.ok(!requests.has('zlib'));
+}
+
+function project(dir, tag) {
+    const cwd = resolve(dir);
+    const write = (file, text) => writeFileSync(join(cwd, file), text);
+
+    for (const folder of ['config', 'content', 'blocks/report']) {
+        mkdirSync(join(cwd, folder), { recursive: true });
+    }
+    write('config/config-nuckty.ts', `export default { targets: { main: { configDir: 'config', outDir: 'site' } }, ext: ['./document.mjs'] };`);
+    write('config/site.json', '{"baseUrl":"https://example.org","bundles":["report"]}');
+    write('config/levels.json', '["content","blocks"]');
+    write('config/sitemap.yml', 'sitemap:\n  - Report [/, index.md]\n');
+    write('content/index.md', '# Report\n');
+    write('document.mjs', `export function register(env) { env.document.register(() => ({ block: 'report', content: 'A & B' })); }`);
+    write('blocks/report/report.bemdecl.js', `module.exports = ['report'];`);
+    write('blocks/report/report.css', '.report { color: red }');
+    write('blocks/report/report.js', 'globalThis.ready = true;');
+    write('blocks/report/report.nu.ts', `import { block } from '@nuckty/core';
+        export default async function templates() { await Promise.resolve(); block('report')({ tag: '${tag}' }); }`);
+
+    return cwd;
+}
+
+async function prepare() {
+    const dirs = [project('a', 'main'), project('b', 'section')];
+    const plans = await Promise.all(dirs.map(cwd => core.resolveDocumentPlan({ cwd })));
+    const plan = graph();
+    assert.deepEqual([...plan.packages], ['esbuild']);
+    assert.ok(!plan.code.has('document/prepare.ts'));
+    assert.deepEqual(plan.addons, []);
+    await core.prepareTemplates(plans[0], 'templates');
+    const templates = graph();
+    assert.deepEqual([...templates.packages], ['esbuild']);
+    assert.deepEqual(templates.addons, []);
+    assert.doesNotMatch([...templates.code].join('\n'), /^stages\/(?!artifact-path)/m);
+    await Promise.all(plans.map(plan => core.prepareDocument(plan, { releaseDir: 'release' })));
+    await assert.rejects(core.prepareDocument(plans[0], { releaseDir: 'release' }), /new output/);
+    const assets = graph();
+    assert.ok(assets.packages.has('lightningcss') && !assets.packages.has('parse5') && !assets.packages.has('remark-parse'));
+    assert.ok(assets.code.has('stages/css.ts') && !assets.code.has('stages/sitemap.ts'));
+    await Promise.all(dirs.map(cwd => core.runBuild({ command: 'build', cwd })));
+    const build = graph();
+    assert.ok(build.packages.has('parse5') && build.packages.has('remark-parse') && build.packages.has('unified'));
+    assert.match(readFileSync('b/site/html/index.html', 'utf8'), /<section /);
+    const html = readFileSync('a/site/html/index.html');
+    execFileSync(process.execPath, ['--no-experimental-strip-types', join(root, 'dist/bin/nuckty.js'), 'build', 'main'], { cwd: dirs[0] });
+    assert.deepEqual(html, readFileSync('a/site/html/index.html'));
+    writeFileSync('worker.mts', `import register from './a/release/private/register.mjs';
+        import { createRenderer, createMarkdown, encode, type Register, type MarkdownResult, type Encoding } from '@nuckty/core';
+        const checked: Register = register;
+        const result: MarkdownResult = createMarkdown().render('# A');
+        const html: string = (await createRenderer(checked)).renderDocument(result.tree);
+        const encoding: Encoding = 'gzip';
+        const bytes: Promise<Buffer> = encode(Buffer.from(html), encoding);`);
+}
+
+const phase = process.argv[2];
+
+if (phase === 'prepare') {
+    await prepare();
+} else if (phase === 'markdown') {
+    markdown();
+} else {
+    assert.ok(phase === 'worker' || phase === 'isolated');
+    await worker(phase === 'isolated');
+}
