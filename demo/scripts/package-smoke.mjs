@@ -67,10 +67,17 @@ try {
         assert.ok(!readdirSync(path.join(consumer, 'node_modules', name)).includes('src'), `${name}: sources must not ship`);
     }
 
+    cpSync(path.join(demo, 'scripts/document-smoke.mjs'), path.join(consumer, 'document-smoke.mjs'));
+    execFileSync(process.execPath, ['--no-experimental-strip-types', 'document-smoke.mjs'], { cwd: consumer });
     const extensionImports = extensions.map((name, index) => `import { register as extension${index} } from '${name}';`).join('\n');
     const extensionNames = extensions.map((_, index) => `extension${index}`).join(', ');
     writeFileSync(path.join(consumer, 'smoke.ts'), [
         "import { Templates, render, type NucktyEnv } from '@nuckty/core';",
+        "import { createRenderer, type Register } from '@nuckty/core/runtime';",
+        "import register from './release/private/register.mjs';",
+        'const checked: Register = register;',
+        "const report: string = (await createRenderer(checked)).renderDocument({ block: 'demo-note' });",
+        'void report;',
         extensionImports,
         `const extensions: Array<(env: NucktyEnv) => void> = [${extensionNames}];`,
         'void extensions; void render({tag: \'p\', content: \'typed\'}, {templates: new Templates()});',
