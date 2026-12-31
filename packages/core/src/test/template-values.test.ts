@@ -168,3 +168,41 @@ test('static props preserve cycles, aliases and collection values', () => {
     assert.equal(Reflect.get(copied, 'hidden'), copied.items);
     assert.throws(() => Reflect.get(copied, 'lazy'), /unexpected access/);
 });
+
+test('static content preserves application instances including collection subclasses', () => {
+    const templates = new Templates();
+    const block = createBlockFor(templates);
+    let constructions = 0;
+
+    class Labels extends Map<string, string> {
+        #key = 'tag';
+
+        constructor() {
+            super([['tag', 'article']]);
+            constructions++;
+        }
+
+        tag() {
+            return this.get(this.#key);
+        }
+    }
+    class Items extends Array<string> {}
+    class Keys extends Set<string> {}
+    class Created extends Date {}
+    class Pattern extends RegExp {}
+    const props = { labels: new Labels(), items: new Items(), keys: new Keys(), created: new Created(), pattern: new Pattern('a') };
+
+    block('report')({ content: { block: 'report', elem: 'child', props } });
+    block('report').elem('child')({ tag(node) {
+        const data = node.props!;
+        assert.ok(data.labels instanceof Labels);
+
+        for (const key of Object.keys(props) as (keyof typeof props)[]) {
+            assert.equal(data[key], props[key]);
+        }
+
+        return data.labels.tag();
+    } });
+    assert.match(render({ block: 'report' }, { templates }), /<article class=report__child>/);
+    assert.equal(constructions, 1);
+});

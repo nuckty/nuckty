@@ -149,7 +149,9 @@ function copyData(value: unknown, seen: Map<object, unknown>): unknown {
     if (seen.has(value)) {
         return seen.get(value);
     }
-    if (value instanceof Map) {
+    const proto = Object.getPrototypeOf(value);
+
+    if (proto === Map.prototype && value instanceof Map) {
         const copy = new Map();
         seen.set(value, copy);
         for (const [key, item] of value) {
@@ -158,7 +160,7 @@ function copyData(value: unknown, seen: Map<object, unknown>): unknown {
 
         return copy;
     }
-    if (value instanceof Set) {
+    if (proto === Set.prototype && value instanceof Set) {
         const copy = new Set();
         seen.set(value, copy);
         for (const item of value) {
@@ -167,7 +169,7 @@ function copyData(value: unknown, seen: Map<object, unknown>): unknown {
 
         return copy;
     }
-    if (value instanceof Date || value instanceof RegExp) {
+    if ((proto === Date.prototype && value instanceof Date) || (proto === RegExp.prototype && value instanceof RegExp)) {
         const copy = value instanceof Date ? new Date(value) : new RegExp(value);
 
         if (copy instanceof RegExp && value instanceof RegExp) {
@@ -177,9 +179,7 @@ function copyData(value: unknown, seen: Map<object, unknown>): unknown {
 
         return copy;
     }
-    const proto = Object.getPrototypeOf(value);
-
-    if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) {
+    if (proto !== Array.prototype && proto !== Object.prototype && proto !== null) {
         return value;
     }
     const copy = Array.isArray(value) ? [] : Object.create(proto);
