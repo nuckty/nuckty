@@ -29,7 +29,7 @@ export const htmlStage: Stage<BuildContext> = async (ctx: BuildContext): Promise
     }
 
     const assets = documentAssets(ctx);
-    const output = ctx.store.currentTarget?.output ? loadStatic() : undefined;
+    const output = ctx.store.currentTarget?.output ? await loadStatic() : undefined;
     const layout = output?.staticLayout(ctx);
     if (layout) {
         ctx.cache.set('staticLayout', layout);

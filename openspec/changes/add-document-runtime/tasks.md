@@ -10,3 +10,4 @@
 - [x] 2.2 Share one ESM graph and defer preparation, builds and synchronous Markdown behind the root API.
 - [x] 2.3 Check an installed archive in fresh processes and update both language editions.
 - [x] 2.4 Keep first synchronous calls safe during stage loading and test the packed graph in the default suite.
+- [x] 2.5 Isolate the synchronous parser, retain shared sitemap plugins, ship notices and test extension imports against the archive.

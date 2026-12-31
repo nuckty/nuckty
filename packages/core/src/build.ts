@@ -148,7 +148,8 @@ async function buildOne(config: NucktyConfig, target: Target, cwd: string, env: 
     await pipeline.run(ctx);
     await pipeline.finalize(ctx);
     if (target.output) {
-        await loadStatic().verifyStatic(ctx);
+        const { verifyStatic } = await loadStatic();
+        await verifyStatic(ctx);
     }
 
     process.stdout.write(`nuckty: built target "${target.name}" → ${target.outDir}\n`);

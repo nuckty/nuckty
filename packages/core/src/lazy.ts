@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import type { MarkdownOptions, MarkdownResult } from './markdown/remark.js';
 
 // On Node 24/25 require(esm) can encounter a half-linked dependency of import().
 // Link stages synchronously on demand: they share downloads and slugs with Markdown,
@@ -11,11 +12,15 @@ let html: Html | undefined;
 let remark: Remark | undefined;
 let nginx: Nginx | undefined;
 
-export const createMarkdown: Remark['createMarkdown'] = (options = {}) => {
+export function loadRemark(): Remark {
     remark ??= require('./markdown/remark.js') as Remark;
 
-    return remark.createMarkdown(options);
-};
+    return remark;
+}
+
+export function createMarkdown(options: MarkdownOptions = {}): { render: (src: string) => MarkdownResult } {
+    return loadRemark().createMarkdown(options);
+}
 
 export const postprocessHtml: Html['postprocessHtml'] = (value, env) => {
     html ??= require('./markdown/html-postprocess.js') as Html;
@@ -32,7 +37,7 @@ export const generateNginxConfig: Nginx['generateNginxConfig'] = (root, ...args)
 export const loadStages = (): typeof import('./stages/index.js') => require('./stages/index.js');
 export const loadResources = (): typeof import('./stages/resources.js') => require('./stages/resources.js');
 export const loadServer = (): typeof import('./stages/server.js') => require('./stages/server.js');
-export const loadStatic = (): typeof import('./stages/static.js') => require('./stages/static.js');
+export const loadStatic = () => import('./stages/static.js');
 
 export const loadConfig: typeof import('./env/config.js').loadConfig = async cwd =>
     (await import('./env/config.js')).loadConfig(cwd);

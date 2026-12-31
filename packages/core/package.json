@@ -40,7 +40,7 @@
     "scripts": {
         "build": "rm -rf dist && npm run build:types && npm run build:js",
         "build:types": "tsc -p config/config-ts-types.json",
-        "build:js": "tsup --config config/config-tsup.ts",
+        "build:js": "tsup --config config/config-tsup.ts && node config/build-parser.mjs",
         "build:dev": "tsc --noEmit -p config/config-ts-test.json",
         "test": "npm run build && npm run test:unit && npm run test:pack -- --local",
         "test:unit": "node --test --import tsx src/test/*.test.ts src/test/integration/*.test.ts config/*.test.mjs",

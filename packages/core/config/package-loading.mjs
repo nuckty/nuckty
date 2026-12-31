@@ -12,6 +12,7 @@ const dist = join(root, 'dist') + sep;
 const files = new Set();
 const requests = new Set();
 const sources = new Map();
+const standalone = 'markdown/standalone.js';
 
 // Match the actual distributed chunks, not a second diagnostic build.
 for (const name of readdirSync(join(root, 'dist'), { recursive: true })) {
@@ -20,8 +21,26 @@ for (const name of readdirSync(join(root, 'dist'), { recursive: true })) {
     if (name.endsWith('.js.map')) {
         const map = join(root, 'dist', name);
         const inputs = JSON.parse(readFileSync(map, 'utf8')).sources;
-        assert.ok(inputs.every(input => /^(\.\.\/)+src\//.test(input)), `Bundled dependency in ${name}`);
-        sources.set(map.slice(0, -4), inputs.map(input => input.split('src/')[1]));
+        const bundled = inputs.filter(input => input.includes('/node_modules/'));
+        const own = inputs.filter(input => !bundled.includes(input));
+        assert.ok(own.every(input => /^(\.\.\/)+src\//.test(input)), `Unknown source in ${name}`);
+        const code = own.map(input => input.split('src/')[1]);
+
+        if (name === `${standalone}.map`) {
+            const notices = readFileSync(join(dist, 'markdown/NOTICES.txt'), 'utf8');
+            const packages = new Set(bundled.map(input => input.split('/node_modules/').at(-1).split('/')[0]));
+            for (const pkg of ['unified', 'remark-gfm', 'remark-parse', 'remark-directive', 'vfile', 'unist-util-visit']) {
+                assert.ok(packages.has(pkg), `Missing parser dependency: ${pkg}`);
+            }
+            for (const pkg of packages) {
+                assert.ok(notices.includes(`${pkg}@`), `Missing notice: ${pkg}`);
+            }
+            assert.deepEqual(code, ['markdown/parser.ts']);
+            code.push(standalone);
+        } else {
+            assert.deepEqual(bundled, [], `Bundled dependency in ${name}`);
+        }
+        sources.set(map.slice(0, -4), code);
     }
 }
 assert.equal([...sources.values()].filter(inputs => inputs.includes('bem/template-context.ts')).length, 1);
@@ -73,7 +92,7 @@ function light(compressed = false) {
     assert.equal(requests.has('zlib'), compressed);
     assert.equal(code.has('document/compress.ts'), compressed);
     assert.ok(code.has('bem/template-context.ts'));
-    assert.doesNotMatch([...code].join('\n'), /^(build\.|blocks\/|env\/(config|loader)|document\/prepare|bin\/loader|markdown\/(remark|html-postprocess)|stages\/(?!artifact-path))/m);
+    assert.doesNotMatch([...code].join('\n'), /^(build\.|blocks\/|env\/(config|loader)|document\/prepare|bin\/loader|markdown\/(remark|parser|standalone|html-postprocess)|stages\/(?!artifact-path))/m);
 }
 
 const core = await import('@nuckty/core');
@@ -116,27 +135,52 @@ async function worker(isolated) {
     light(true);
 
     if (isolated) {
-        assert.throws(() => core.createMarkdown(), /Cannot find (package|module)/);
+        const md = core.createMarkdown();
+        assert.equal(md.render('# Isolated').headings[0].anchor, 'isolated');
+        assert.throws(() => md.render('<img src="a">'), /entities/);
         await assert.rejects(core.resolveDocumentPlan({ cwd: process.cwd() }), /esbuild/);
         assert.equal(a.renderDocument(tree), html);
     }
 }
 
-function markdown() {
+async function markdown() {
     const a = core.createMarkdown();
     const b = core.createMarkdown({ slugify: { separator: '::' } });
     assert.equal(b.render('# Hello World').headings[0].anchor, 'hello::world');
     assert.equal(a.render('# Hello World').headings[0].anchor, 'hello-world');
     const { packages, code, addons } = graph();
-    assert.ok(packages.has('remark-parse') && packages.has('unified'));
-    assert.ok(!packages.has('lightningcss') && !packages.has('esbuild') && !packages.has('parse5'));
+    assert.ok(code.has(standalone) && code.has('markdown/parser.ts'));
+    assert.deepEqual([...packages], []);
     assert.ok(code.has('markdown/remark.ts') && !code.has('build.ts') && !code.has('document/prepare.ts'));
     assert.ok(!code.has('markdown/html-postprocess.ts') && !packages.has('entities'));
     assert.deepEqual(core.createMarkdown({ imageMapping: { 'a&b.svg': 'ok.svg' } }).render('<img src="a&amp;b.svg">').tree,
         [{ raw: '<img src="/ok.svg">' }]);
-    assert.ok(graph().packages.has('entities'));
+    assert.deepEqual([...graph().packages], ['entities']);
+    assert.ok(graph().code.has('markdown/html-postprocess.ts'));
+    assert.ok(files.has(require.resolve('entities/decode')));
+    assert.ok(!files.has(fileURLToPath(import.meta.resolve('entities/decode'))));
     assert.deepEqual(addons, []);
     assert.ok(!requests.has('zlib'));
+
+    const { default: gfm } = await import('remark-gfm');
+    const { default: directive } = await import('remark-directive');
+    const source = '# Check\n\n- [x] ~~deleted~~\n\n:note[text]\n\n| a |\n| - |\n| b |';
+    let calls = 0;
+    function inspect() {
+        return (tree, file) => {
+            calls++;
+            assert.deepEqual(tree.children.map(node => node.type), ['heading', 'list', 'paragraph', 'table']);
+            assert.equal(tree.children[1].children[0].checked, true);
+            assert.equal(tree.children[2].children[0].type, 'textDirective');
+            assert.equal(file.message('test', tree.children[0]).line, 1);
+            assert.equal(file.messages.length, 1);
+        };
+    }
+    const extra = core.createMarkdown({ remarkPlugins: [gfm, directive, inspect, inspect, gfm] });
+    assert.deepEqual(extra.render(source), a.render(source));
+    assert.deepEqual(extra.render(source), a.render(source));
+    assert.equal(calls, 2);
+    assert.throws(() => core.createMarkdown({ remarkPlugins: [() => async () => {}] }).render(source), /runSync/);
 }
 
 function project(dir, tag, output) {
@@ -202,8 +246,8 @@ async function concurrent(phase) {
                 syncEntry = true;
                 queueMicrotask(() => { syncEntry = false; });
             }
-            if (!syncEntry && (url === escape || inputs?.some(input =>
-                ['utils/downloads.ts', 'markdown/slugify.ts', 'stages/nginx.ts'].includes(input)))) {
+            if (!syncEntry && inputs?.some(input =>
+                ['utils/downloads.ts', 'markdown/slugify.ts', 'stages/nginx.ts'].includes(input))) {
                 asynchronous.push(url);
             }
             if (phase !== 'empty' && !scheduled && trigger) {
@@ -246,7 +290,7 @@ async function prepare() {
     const plans = await Promise.all(dirs.map(cwd => core.resolveDocumentPlan({ cwd })));
     const plan = graph();
     assert.deepEqual([...plan.packages], ['esbuild']);
-    assert.ok(!plan.code.has('document/prepare.ts'));
+    assert.ok(!plan.code.has('document/prepare.ts') && !plan.code.has('markdown/parser.ts'));
     assert.deepEqual(plan.addons, []);
     await core.prepareTemplates(plans[0], 'templates');
     const templates = graph();
@@ -257,9 +301,11 @@ async function prepare() {
     await assert.rejects(core.prepareDocument(plans[0], { releaseDir: 'release' }), /new output/);
     const assets = graph();
     assert.ok(assets.packages.has('lightningcss') && !assets.packages.has('parse5') && !assets.packages.has('remark-parse'));
+    assert.ok(!assets.code.has('markdown/parser.ts'));
     assert.ok(assets.code.has('stages/css.ts') && !assets.code.has('stages/sitemap.ts'));
     await Promise.all(dirs.map(cwd => core.runBuild({ command: 'build', cwd })));
     const build = graph();
+    assert.ok(build.code.has('markdown/parser.ts') && !build.code.has(standalone));
     assert.ok(!build.packages.has('parse5') && build.packages.has('remark-parse') && build.packages.has('unified'));
     assert.match(readFileSync('b/site/html/index.html', 'utf8'), /<section /);
     const html = readFileSync('a/site/html/index.html');
@@ -274,6 +320,89 @@ async function prepare() {
         const bytes: Promise<Buffer> = encode(Buffer.from(html), encoding);`);
 }
 
+async function extension(dependency) {
+    const portable = ['parse5', 'entities/escape'].includes(dependency);
+    const raw = dependency === 'entities/decode';
+    const dirs = ['first', 'second'].map(dir => project(dir, 'main', portable ? { type: 'static' } : undefined));
+    const url = import.meta.resolve(dependency);
+    const img = '<img src="a&amp;b.svg">';
+    const options = { imageMapping: { 'a&b.svg': 'ok.svg' } };
+    const md = raw && core.createMarkdown(options);
+    const check = () => {
+        const result = (md || core.createMarkdown(options)).render(`# Check\n\n${img}`);
+        assert.equal(result.headings[0].anchor, 'check');
+        assert.deepEqual(result.tree.at(-1), { raw: '<img src="/ok.svg">' });
+    };
+
+    for (const cwd of dirs) {
+        writeFileSync(join(cwd, 'content/index.md'), `# Report\n\n~~deleted~~\n\n${portable ? '' : img}`);
+        writeFileSync(join(cwd, 'document.mjs'), `
+            ${portable ? '' : `import '${dependency}';`}
+            import assert from 'node:assert/strict';
+            const { visit } = await import('unist-util-visit');
+            const { VFile } = await import('vfile');
+            const { default: parse } = await import('remark-parse');
+            const { default: gfm } = await import('remark-gfm');
+            const { default: directive } = await import('remark-directive');
+            export async function register(env) {
+                await Promise.resolve();
+                function transform() {
+                    assert.deepEqual(this.attachers.map(([fn]) => fn), [parse, gfm, directive, transform]);
+                    return (tree, file) => {
+                        assert.ok(file instanceof VFile);
+                        assert.equal(tree.children[1].children[0].type, 'delete');
+                        visit(tree, 'text', node => { node.value += ' visited'; });
+                    };
+                }
+                for (const plugin of [transform, transform, parse, gfm, directive]) {
+                    env.markdown.use(plugin);
+                }
+                ${portable ? `let pending;
+                env.pipeline.before('html', () => { pending = import('${dependency}'); });
+                env.pipeline.after('html', async () => { await pending; });` : ''}
+                env.document.register(({ page }) => ({ tag: 'main', content: page.headings[0].text }));
+            }`);
+    }
+
+    // Trigger the caller from the first load itself, not a guessed number of microtasks.
+    let during;
+    const hook = registerHooks({
+        load(current, context, next) {
+            const result = next(current, context);
+
+            if (current === url && !during) {
+                assert.ok(context.conditions.includes('import'));
+                during = Promise.resolve().then(() => {
+                    const { code } = graph();
+                    assert.equal(code.has('markdown/remark.ts'), raw || portable);
+                    assert.ok(!code.has('markdown/html-postprocess.ts'));
+                    check();
+                }).catch(error => error);
+            }
+
+            return result;
+        },
+    });
+    const build = cwd => core.runBuild({ cwd, command: 'build' });
+    const results = await Promise.allSettled(dirs.map(build));
+    hook.deregister();
+    assert.ok(during, `No extension import of ${dependency}`);
+    const errors = [await during, ...results.filter(result => result.status === 'rejected').map(result => result.reason)];
+    try {
+        check();
+    } catch (error) {
+        errors.push(error);
+    }
+    if (errors.some(Boolean)) {
+        throw new AggregateError(errors.filter(Boolean), `Concurrent import of ${dependency}`);
+    }
+    await build(dirs[0]);
+    for (const cwd of dirs) {
+        assert.match(readFileSync(join(cwd, portable ? 'site/index.html' : 'site/html/index.html'), 'utf8'), /<main>Report visited<\/main>/);
+    }
+    check();
+}
+
 const phase = process.argv[2];
 
 if (['build', 'portable', 'assets', 'empty'].includes(phase)) {
@@ -281,8 +410,9 @@ if (['build', 'portable', 'assets', 'empty'].includes(phase)) {
 } else if (phase === 'prepare') {
     await prepare();
 } else if (phase === 'markdown') {
-    markdown();
-} else {
-    assert.ok(phase === 'worker' || phase === 'isolated');
+    await markdown();
+} else if (phase === 'worker' || phase === 'isolated') {
     await worker(phase === 'isolated');
+} else {
+    await extension(phase);
 }

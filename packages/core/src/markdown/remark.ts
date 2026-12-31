@@ -6,10 +6,7 @@
  */
 
 import path from 'node:path';
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkGfm from 'remark-gfm';
-import remarkDirective from 'remark-directive';
+import { createRequire } from 'node:module';
 import type {
     Root,
     Heading,
@@ -21,7 +18,6 @@ import type {
     Image,
     Definition,
 } from 'mdast';
-import { toString } from 'mdast-util-to-string';
 import { buildHierarchicalAnchor } from './anchors.js';
 import { transformImagePathShared } from './image-mapping.js';
 import { postprocessHtml } from '../lazy.js';
@@ -70,7 +66,11 @@ export interface MarkdownResult {
     headings: Array<{ level: number; text: string; rawText: string; anchor: string }>;
 }
 
+type Parser = typeof import('./parser.js');
+const require = createRequire(import.meta.url);
+
 interface BridgeEnv {
+    mdastText: Parser['toString'];
     options: Readonly<MarkdownOptions>;
     definitions: Map<string, Definition>;
     headingStack: string[];
@@ -89,17 +89,14 @@ interface BridgeEnv {
 }
 
 /** Create a Markdown renderer that emits BemNode trees. */
-export function createMarkdown(opts: MarkdownOptions = {}): { render: (src: string) => MarkdownResult } {
-    const processor = unified()
-        .use(remarkParse)
-        .use(remarkGfm)
-        .use(remarkDirective)
-        .use(opts.remarkPlugins ?? []);
+export function createMarkdown(opts: MarkdownOptions = {}, parser: Parser = require('./standalone.js')): { render: (src: string) => MarkdownResult } {
+    const processor = parser.processor(opts.remarkPlugins);
 
     const render = (src: string): MarkdownResult => {
         const tree = processor.runSync(processor.parse(normalizeContainerFences(src))) as Root;
         const env: BridgeEnv = {
             options: opts,
+            mdastText: parser.toString,
             definitions: collectDefinitions(tree),
             headingStack: [],
             generatedIds: new Set(),
@@ -296,7 +293,7 @@ function headingToBem(node: Heading, env: BridgeEnv): BemNode {
     const level = node.depth;
 
     // Keep literal code and markup out of heading metadata detection.
-    const rawText = toString(node, { includeHtml: false });
+    const rawText = env.mdastText(node, { includeHtml: false });
     const headingChildren = node.children.slice();
     const lastIndex = headingChildren.length - 1;
     const last = headingChildren[lastIndex];
@@ -318,7 +315,7 @@ function listToBem(node: List, env: BridgeEnv): BemNode {
         const content: BEMTree[] = blocksToBem(item.children, env, item.spread ? 'loose' : 'tight');
 
         if (typeof item.checked === 'boolean') {
-            content.unshift(md('task', undefined, { checked: item.checked, label: toString(item).trim() }));
+            content.unshift(md('task', undefined, { checked: item.checked, label: env.mdastText(item).trim() }));
         }
 
         return md('list-item', content);

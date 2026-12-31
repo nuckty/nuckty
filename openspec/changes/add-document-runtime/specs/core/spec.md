@@ -16,7 +16,7 @@ The engine SHALL be authored in strict TypeScript and compiled to ESM in `dist/`
 ## ADDED Requirements
 
 ### Requirement: On-demand dependencies
-The package root SHALL expose preparation, rendering and encoding alongside existing exports, without a runtime subpath or a second template context. Build tools and the Markdown parser SHALL remain external dependencies loaded only on demand.
+The package root SHALL expose preparation, rendering and encoding alongside existing exports, without a runtime subpath or a second template context. Build tools SHALL remain external. The synchronous Markdown parser SHALL load only on demand from a private module isolated from extension imports. Its bundled dependencies SHALL ship with their full license notices.
 
 #### Scenario: Render in a worker
 - **WHEN** a worker imports the root, registers self-contained templates, renders and encodes bytes with native add-ons disabled
@@ -31,6 +31,12 @@ The package root SHALL expose preparation, rendering and encoding alongside exis
 - **WHEN** `createMarkdown` or `generateNginxConfig` first runs while a build or resource preparation loads shared modules
 - **THEN** the call returns synchronously, the asynchronous operation completes and subsequent calls still work
 - **AND** a build without Markdown sources loads no Markdown parser, server output needs no static HTML validator and portable output needs no nginx generator
+
+#### Scenario: Extension imports a parser dependency
+- **WHEN** an extension imports a shared Markdown or HTML dependency while another caller first parses a heading and raw HTML
+- **THEN** both calls, sitemap generation and repeated calls succeed without preloading dependencies
+- **AND** sitemap plugins share the installed processor's built-ins and VFile when resolved from the same installation
+- **AND** a portable build can project HTML while an extension imports the HTML parser
 
 #### Scenario: Prepare without a build
 - **WHEN** a caller resolves a plan and bundles self-contained templates

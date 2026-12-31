@@ -25,9 +25,12 @@ try {
         mkdirSync(join(consumer, core), { recursive: true });
         execFileSync('tar', ['-xzf', archive, '-C', core, '--strip-components=1'], { cwd: consumer });
     } else {
-        execFileSync('npm', ['install', '--registry=https://registry.npmjs.org', '--ignore-scripts', '--no-audit', '--no-fund', archive], { cwd: consumer });
+        execFileSync('npm', ['install', '--registry=https://registry.npmjs.org', '--ignore-scripts', '--no-audit', '--no-fund', archive, 'unist-util-visit@5.2.0', 'vfile@6.0.3'], { cwd: consumer });
     }
     cpSync(join(import.meta.dirname, probe), join(consumer, probe));
+    for (const dependency of ['unist-util-visit', 'unified', 'remark-gfm', 'vfile', 'entities/decode', 'parse5', 'entities/escape']) {
+        run(consumer, dependency);
+    }
     run(consumer, 'portable');
     run(consumer, 'build');
     run(consumer, 'assets');
