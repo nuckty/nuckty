@@ -4,6 +4,10 @@ Page text is written in Markdown. The engine converts Markdown into a `BEMTree` 
 
 The remark/unified stack does the parsing: first micromark scans the text, then remark builds mdast — a typed Markdown tree. The [Markdown engine decision](../why/markdown.md) explains why not markdown-it.
 
+The [sitemap](sitemap.md) stage loads the installed remark packages asynchronously. When an extension and the core resolve the same packages, they share `VFile` and the built-in remark plugins. Extension modules can use top-level `await` and `register` can be asynchronous. The Markdown transforms themselves must finish synchronously.
+
+Unlike rc.6, a direct call to `createMarkdown()` loads a private copy of the parser. It can run while an extension imports the same libraries. In `remarkPlugins`, use the file’s methods and properties: `file instanceof VFile` with an independently imported constructor returns `false`. Passing the same function twice still registers it once. An imported `remark-parse`, `remark-gfm` or `remark-directive` is a different function from the built-in copy and registers separately. Omit these three from the list. The package includes the parser’s licenses in `dist/markdown/NOTICES.txt`.
+
 ## What the core supports
 
 The core supports CommonMark and GFM features: tables, strikethrough (`~~text~~`), task lists (`- [x]`), and autolinks. It also parses `:::name` directives for [markdown extensions](ext/markdown.md). The mdast → [BEMJSON](bemjson.md) bridge converts parsed nodes into a `BEMTree`.
