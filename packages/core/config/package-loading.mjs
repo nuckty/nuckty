@@ -78,6 +78,7 @@ function light(compressed = false) {
 }
 
 const core = await import('@nuckty/core');
+assert.equal(require('@nuckty/core/package.json').engines.node, '^24.12.0 || >=25.2.0');
 light();
 assert.equal(globalThis[Symbol.for('nuckty.templates.context')], undefined);
 assert.deepEqual(Object.keys(require('@nuckty/core/package.json').exports).sort(), ['.', './browser', './package.json']);
@@ -162,6 +163,10 @@ async function markdown() {
     assert.deepEqual(extra.render(source), a.render(source));
     assert.deepEqual(extra.render(source), a.render(source));
     assert.equal(calls, 2);
+    // unified updates the original attacher, not a second GFM extension.
+    const strict = core.createMarkdown({ remarkPlugins: [[gfm, { singleTilde: true }], [gfm, { singleTilde: false }]] });
+    assert.deepEqual(strict.render('~a~').tree, [{ block: 'article', elem: 'paragraph', content: ['~a~'] }]);
+    assert.notDeepEqual(a.render('~a~').tree, strict.render('~a~').tree);
     assert.throws(() => core.createMarkdown({ remarkPlugins: [() => async () => {}] }).render(source), /runSync/);
 }
 
@@ -302,17 +307,76 @@ async function prepare() {
         const bytes: Promise<Buffer> = encode(Buffer.from(html), encoding);`);
 }
 
+async function typedPlugin() {
+    const cwd = project('typed', 'main');
+    const { source } = await import('./markdown-plugin.mjs');
+    writeFileSync(join(cwd, 'config/site.json'), '{"bundles":[]}');
+    writeFileSync(join(cwd, 'document.mjs'), "export { register } from '../markdown-plugin.mjs';");
+    writeFileSync(join(cwd, 'content/index.md'), source);
+    await core.runBuild({ cwd, command: 'build' });
+    // CLI output of the same typed extension on 1.0.0-rc.6.
+    assert.equal(readFileSync(join(cwd, 'site/html/index.html'), 'utf8'),
+        '<!doctype html><main><h1 class="article__heading article__heading_level_1" id=new-checked>' +
+        '<a class=article__heading-anchor href=#new-checked>NEW checked</a></h1>' +
+        '<p class=article__paragraph>~a~ <del>b</del> :note[x]</main>\n\n');
+}
+
+async function independent() {
+    const events = [];
+    function inspect() {
+        return (tree, file) => {
+            events.push([file, file.message('checked', tree.children[0])]);
+            tree.children[0].children[0].value += ' checked';
+        };
+    }
+    const create = () => core.createMarkdown({ remarkPlugins: [inspect, inspect] });
+    const check = md => assert.equal(md.render('# First').headings[0].anchor, 'first-checked');
+    const url = import.meta.resolve('unist-util-visit');
+    let md;
+    let settled = false;
+    const hook = registerHooks({
+        load(current, context, next) {
+            const result = next(current, context);
+
+            if (current === url) {
+                assert.ok(context.conditions.includes('import'));
+                queueMicrotask(() => {
+                    assert.ok(!settled && !graph().code.has('markdown/remark.ts'));
+                    md = create();
+                    check(md);
+                });
+            }
+
+            return result;
+        },
+    });
+    const [visit, { VFile }, { VFileMessage }] = await Promise.all([
+        import('unist-util-visit'), import('vfile'), import('vfile-message'), import('unified'), import('remark-gfm'),
+    ]);
+    settled = true;
+    hook.deregister();
+    assert.ok(md);
+    assert.equal(await import('unist-util-visit'), visit);
+    check(md);
+    check(create());
+    assert.equal(events.length, 3);
+    for (const [file, message] of events) {
+        assert.ok(file instanceof VFile && message instanceof VFileMessage);
+    }
+}
+
 async function extension(dependency) {
     const portable = ['parse5', 'entities/escape'].includes(dependency);
     const raw = dependency === 'entities/decode';
     const dirs = ['first', 'second'].map(dir => project(dir, 'main', portable ? { type: 'static' } : undefined));
     const url = import.meta.resolve(dependency);
     const img = '<img src="a&amp;b.svg">';
-    const options = { imageMapping: { 'a&b.svg': 'ok.svg' } };
+    const plugin = () => tree => { tree.children[0].children[0].value += ' transformed'; };
+    const options = { imageMapping: { 'a&b.svg': 'ok.svg' }, remarkPlugins: [plugin, plugin] };
     const md = raw && core.createMarkdown(options);
     const check = () => {
         const result = (md || core.createMarkdown(options)).render(`# Check\n\n${img}`);
-        assert.equal(result.headings[0].anchor, 'check');
+        assert.equal(result.headings[0].anchor, 'check-transformed');
         assert.deepEqual(result.tree.at(-1), { raw: '<img src="/ok.svg">' });
     };
 
@@ -389,6 +453,10 @@ const phase = process.argv[2];
 
 if (['build', 'portable', 'assets', 'empty'].includes(phase)) {
     await concurrent(phase);
+} else if (phase === 'independent') {
+    await independent();
+} else if (phase === 'typed') {
+    await typedPlugin();
 } else if (phase === 'prepare') {
     await prepare();
 } else if (phase === 'markdown') {

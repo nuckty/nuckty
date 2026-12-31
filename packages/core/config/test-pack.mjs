@@ -25,12 +25,13 @@ try {
         mkdirSync(join(consumer, core), { recursive: true });
         execFileSync('tar', ['-xzf', archive, '-C', core, '--strip-components=1'], { cwd: consumer });
     } else {
-        execFileSync('npm', ['install', '--registry=https://registry.npmjs.org', '--ignore-scripts', '--no-audit', '--no-fund', archive, 'unist-util-visit@5.2.0', 'vfile@6.0.3'], { cwd: consumer });
+        execFileSync('npm', ['install', '--registry=https://registry.npmjs.org', '--engine-strict', '--ignore-scripts', '--no-audit', '--no-fund', archive, 'unist-util-visit@5.2.0', 'vfile@6.0.3', 'vfile-message@4.0.3'], { cwd: consumer });
     }
     cpSync(join(import.meta.dirname, probe), join(consumer, probe));
     for (const dependency of ['unist-util-visit', 'unified', 'remark-gfm', 'vfile', 'entities/decode', 'parse5', 'entities/escape']) {
         run(consumer, dependency);
     }
+    run(consumer, 'independent', '--no-addons');
     run(consumer, 'portable');
     run(consumer, 'build');
     run(consumer, 'assets');
@@ -41,8 +42,12 @@ try {
         `import { runBuild } from '@nuckty/core'; await runBuild({ command: 'build', cwd: process.cwd() });`], { cwd: join(consumer, 'a') });
     run(consumer, 'worker', '--no-addons');
     run(consumer, 'markdown', '--no-addons');
-    execFileSync('tsc', ['--ignoreConfig', '--strict', '--noEmit', '--skipLibCheck', 'false', '--module', 'NodeNext', '--target', 'es2022',
-        '--typeRoots', resolve('../../node_modules/@types'), '--types', 'node', 'worker.mts'], { cwd: consumer });
+    cpSync(join(import.meta.dirname, 'fixtures/markdown-plugin.mts'), join(consumer, 'markdown-plugin.mts'));
+    execFileSync('tsc', ['--ignoreConfig', '--strict', '--skipLibCheck', 'false', '--module', 'NodeNext', '--target', 'es2022',
+        '--typeRoots', resolve('../../node_modules/@types'), '--types', 'node', 'worker.mts', 'markdown-plugin.mts'], { cwd: consumer });
+    run(consumer, 'typed');
+    cpSync(join(import.meta.dirname, 'browser-entry.test.mjs'), join(consumer, 'config/browser-entry.test.mjs'));
+    execFileSync(process.execPath, ['--test', 'config/browser-entry.test.mjs'], { cwd: consumer });
 
     for (const file of [probe, `${core}/package.json`, `${core}/dist`, 'a/release/private/register.mjs', 'a/site']) {
         cpSync(join(consumer, file), join(isolated, file), { recursive: true });

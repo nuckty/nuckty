@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
 import { build } from 'esbuild';
-import { Templates, render } from '../dist/index.js';
+import { Templates, render } from '@nuckty/core';
 
 // Resolve the public subpath, not a source-tree path or a relative implementation.
 const bundle = await build({
     stdin: {
         contents: "export { Templates, render, renderToHtml } from '@nuckty/core/browser';",
-        resolveDir: new URL('..', import.meta.url).pathname,
+        resolveDir: resolve(import.meta.dirname, '..'),
     },
     bundle: true, write: false, platform: 'browser', format: 'esm', metafile: true,
 });
