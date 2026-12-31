@@ -1,0 +1,32 @@
+## RENAMED Requirements
+
+- FROM: `### Requirement: TypeScript + ESM, build-time only`
+- TO: `### Requirement: TypeScript + ESM for Node`
+
+## MODIFIED Requirements
+
+### Requirement: TypeScript + ESM for Node
+The engine SHALL be authored in strict TypeScript and compiled to ESM in `dist/` for Node >= 24. Consumers SHALL use the built package for static builds or optional server-side document rendering. Static sites need no runtime.
+
+#### Scenario: Consumer installs the built package
+- **WHEN** a consumer runs `npm install @nuckty/core`
+- **THEN** the package resolves to `dist/` (compiled code under `dist`, plus package metadata, README and license)
+- **AND** the bin points at `dist/bin/nuckty.js` and is available through npm scripts or `npx @nuckty/core` after local installation
+
+## ADDED Requirements
+
+### Requirement: On-demand dependencies
+The package root SHALL expose preparation, rendering and encoding alongside existing exports, without a runtime subpath or a second template context. Build tools and the Markdown parser SHALL remain external dependencies loaded only on demand.
+
+#### Scenario: Render in a worker
+- **WHEN** a worker imports the root, registers self-contained templates, renders and encodes bytes with native add-ons disabled
+- **THEN** the core loads no third-party code, build stages or Markdown parser
+
+#### Scenario: Synchronous Markdown
+- **WHEN** a caller uses `createMarkdown` for the first time
+- **THEN** the parser loads synchronously without top-level await or build dependencies and each call creates an independent processor
+
+#### Scenario: Prepare without a build
+- **WHEN** a caller resolves a plan and bundles self-contained templates
+- **THEN** the core can load esbuild but not the CSS compiler, HTML validator or Markdown parser
+- **AND** preparing assets can additionally load the CSS compiler without running page stages

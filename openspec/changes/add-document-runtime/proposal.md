@@ -8,4 +8,4 @@ Expose independent preparation steps, a Node renderer and byte encoders. Reuse t
 
 ## Impact
 
-Adds a core subpath and private build artifacts. No change to site output layouts.
+Add the functions to the package root without a new subpath. Load the Markdown parser, preparation tools and build stages on demand. Preserve the synchronous APIs and the CLI. Regenerate private registration modules; site output layouts do not change.

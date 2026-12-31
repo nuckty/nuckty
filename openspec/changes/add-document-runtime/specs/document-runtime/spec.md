@@ -16,6 +16,10 @@ The core SHALL resolve target levels and dependencies once and allow assets and 
 - **WHEN** an ESM template imports a relative URL with encoded spaces or a CommonJS helper requiring a Node built-in
 - **THEN** the prepared module and the CLI use the same helper and produce the same HTML
 
+#### Scenario: Template bindings
+- **WHEN** a template declares or imports `require` or `createNodeRequire`
+- **THEN** the bundle preserves the binding without colliding with the loader for CommonJS helpers
+
 #### Scenario: Resolve resources by public URL
 - **WHEN** the application reads `private/document-assets.json`
 - **THEN** version 1 contains `assets` for the document builder and `files` keyed by URL pathname, with a primary `file` and optional `avif` and `webp` paths relative to the resource directory
@@ -55,6 +59,11 @@ The runtime SHALL render one tree with isolated templates and encode bytes using
 #### Scenario: Mutable static modes
 - **WHEN** a template mutates nested BEMJSON data from a static mode through `next()` and returns or throws
 - **THEN** subsequent nodes and renders start from the original declaration in both the CLI and the runtime
+
+#### Scenario: Static data from another realm
+- **WHEN** a static mode contains plain or null-prototype objects, arrays or built-in collections from another realm
+- **THEN** each read isolates the data including nested aliases and cycles
+- **AND** custom instances including subclasses retain their identity and private fields without invoking their constructors
 
 #### Scenario: Reuse a renderer after an error
 - **WHEN** a worker renders another tree after a template throws
