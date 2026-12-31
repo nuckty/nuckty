@@ -182,13 +182,19 @@ function copyData(value: unknown, seen: Map<object, unknown>): unknown {
     if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) {
         return value;
     }
-    const copy = Array.isArray(value) ? new Array(value.length) : Object.create(proto);
+    const copy = Array.isArray(value) ? [] : Object.create(proto);
     seen.set(value, copy);
     for (const key of Reflect.ownKeys(value)) {
-        if (Object.prototype.propertyIsEnumerable.call(value, key)) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+
+        if (Array.isArray(value) && key === 'length') {
+            copy.length = value.length;
+        } else if ('value' in descriptor) {
             Object.defineProperty(copy, key, {
-                value: copyData(Reflect.get(value, key), seen), enumerable: true, writable: true, configurable: true,
+                ...descriptor, value: copyData(descriptor.value, seen), writable: true, configurable: true,
             });
+        } else {
+            Object.defineProperty(copy, key, descriptor);
         }
     }
 

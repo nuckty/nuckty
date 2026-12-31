@@ -151,7 +151,11 @@ test('static props preserve cycles, aliases and collection values', () => {
     pattern.lastIndex = 2;
     const items = new Set<unknown>([pattern]);
     items.add(items);
-    const props = { items, byName: new Map([['items', items]]), pattern };
+    const sparse: string[] = [];
+    sparse.length = 3;
+    const props = { items, byName: new Map([['items', items]]), pattern, sparse };
+    Object.defineProperty(props, 'hidden', { value: items });
+    Object.defineProperty(props, 'lazy', { get() { throw new Error('unexpected access'); } });
     createBlockFor(templates)('box')({ content: { block: 'child', props } });
     const result = render({ block: 'box' }, { templates, output: 'bemjson' }) as BemNode;
     const copied = (result.content as BemNode).props as typeof props;
@@ -160,4 +164,7 @@ test('static props preserve cycles, aliases and collection values', () => {
     assert(copied.items.has(copied.items));
     assert(copied.items.has(copied.pattern));
     assert.equal(copied.pattern.lastIndex, 2);
+    assert.deepEqual(copied.sparse, sparse);
+    assert.equal(Reflect.get(copied, 'hidden'), copied.items);
+    assert.throws(() => Reflect.get(copied, 'lazy'), /unexpected access/);
 });
