@@ -1,9 +1,10 @@
+import { resolve } from 'node:path';
 import { build } from 'esbuild';
 
 /** Import source graphs the same way as the production TS/JS bundler. */
 export async function bundle(source) {
     const result = await build({
-        stdin: { contents: source, resolveDir: new URL('..', import.meta.url).pathname },
+        stdin: { contents: source, resolveDir: resolve(import.meta.dirname, '..') },
         bundle: true,
         write: false,
         platform: 'node',
