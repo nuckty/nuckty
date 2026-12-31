@@ -48,7 +48,7 @@ Node.js раздаёт только файлы из `outDir` без символ
 Установите расширение из npm в распакованном [стартовом проекте](../../how/start.ru.md):
 
 ```bash
-npm install --save-exact --save-dev @nuckty/ext-command-serve@1.0.0-rc.6
+npm install --save-exact --save-dev @nuckty/ext-command-serve@1.0.0-rc.7
 ```
 
 ```ts

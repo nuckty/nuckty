@@ -51,7 +51,7 @@ block<{ lang?: string }>('root').wrap((n) => ({
 Установите расширение из npm в распакованном [стартовом проекте](../../how/start.ru.md):
 
 ```bash
-npm install --save-exact @nuckty/ext-block-root@1.0.0-rc.6
+npm install --save-exact @nuckty/ext-block-root@1.0.0-rc.7
 ```
 
 Подключите расширение в `config-nuckty.ts`:

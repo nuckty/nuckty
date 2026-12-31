@@ -51,7 +51,7 @@ Add the package to `ext` in the global `config/config-nuckty.ts`. It registers t
 Install the extension from npm in the extracted [starter project](../../how/start.md):
 
 ```bash
-npm install --save-exact @nuckty/ext-block-root@1.0.0-rc.6
+npm install --save-exact @nuckty/ext-block-root@1.0.0-rc.7
 ```
 
 Register the extension in `config-nuckty.ts`:
