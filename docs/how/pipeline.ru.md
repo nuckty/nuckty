@@ -78,3 +78,44 @@ env.pipeline.registerStage('search', async (ctx) => {
 - расширение сборки пишут на обычном TypeScript, а не на отдельном языке конфигурации: его не надо учить заново, и возможностями такого языка расширение не ограничено.
 
 Когда возможностей `config-nuckty.ts` мало и нужно что-то нетривиальное (своя стадия, особый порядок, условная сборка), это пишут кодом расширения, а не усложняют `config-nuckty.ts`. Подробнее — в разделе [расширения](ext/index.ru.md).
+
+## Один документ в Node.js
+
+Начиная с `1.0.0-rc.7`, приложение может собрать одну страницу по своим данным без карты сайта. В примере у таргета `ru` есть бандл `index` со стилями. Замените эти имена на свои. Запустите подготовку из корня проекта до запуска рабочих процессов:
+
+```js
+import { resolveDocumentPlan, prepareDocument } from '@nuckty/core';
+
+const plan = await resolveDocumentPlan({ cwd: process.cwd(), target: 'ru' });
+await prepareDocument(plan, { releaseDir: 'releases/v1' });
+```
+
+`resolveDocumentPlan` загружает доверенную конфигурацию и расширения, выбирает [уровни](blocks/levels.ru.md), читает [зависимости](blocks/deps.ru.md) и находит шаблоны так же, как `nuckty build`. Относительные пути отсчитываются от `cwd`. Пока идёт подготовка, не меняйте исходники.
+
+`prepareDocument` возвращает `DocumentAssets`. Обе части сборки идут во временном каталоге рядом с `releaseDir`. При ошибке ядро дожидается обеих операций и удаляет временный каталог. При успехе оно одним переименованием создаёт `releaseDir`. Для каждой версии выбирайте новый путь в каталоге под вашим контролем. Приложение само переключает версии после успешного запуска рабочего процесса.
+
+Если нужна только одна часть, вызовите `prepareAssets(plan, { publicDir, privateDir })` или `prepareTemplates(plan, privateDir)`. Первая функция запускает стадии `images`, `assets`, `css`, `js` и возвращает `DocumentAssets`. Вторая возвращает путь к `register.mjs` и записывает рядом `register.d.mts` для NodeNext. Выберите отдельные каталоги, не вложенные друг в друга, и пустой `publicDir`. При раздельных вызовах приложение само отвечает за очистку после ошибок. Подготовка не вызывает обработчик документа, хуки и финализаторы. Для преобразования ссылок и проверки переносимой сборки используйте `nuckty build`.
+
+В рабочем процессе загрузите закрытый манифест и модуль регистрации одной версии. Пример предполагает, что рядом с модулем рабочего процесса есть ваш `document.mjs`: его функция `makeDocument` строит дерево по модели и ресурсам.
+
+```js
+import { readFile } from 'node:fs/promises';
+import { createRenderer } from '@nuckty/core/runtime';
+import register from './releases/v1/private/register.mjs';
+import { makeDocument } from './document.mjs';
+
+const manifest = new URL('./releases/v1/private/document-assets.json', import.meta.url);
+const { version, assets, files } = JSON.parse(await readFile(manifest, 'utf8'));
+if (version !== 1) {
+    throw new Error('Unknown document manifest');
+}
+const renderer = await createRenderer(register);
+export const buildPage = model => renderer.renderDocument(makeDocument(model, assets));
+export const stylesheet = files[assets.css.index.url].file;
+```
+
+В `DocumentManifest` поле `assets` содержит ссылки для дерева, а `files` связывает путь URL без параметров и фрагмента с файлами относительно `public/`. Например, ключу `/<хэш>.css` соответствует `file: 'css/<хэш>.css'` у обычного таргета. Для `/_i<хэш>` поле `file` указывает на оригинал, а `avif` и `webp` на доступные варианты. Не подставляйте входной URL в путь к файлу. Выбирайте только разрешённые записи карты. Не открывайте доступ к `private/`. Маршруты, выбор представления, HTTP и кэш остаются в приложении.
+
+Используйте одну версию `@nuckty/core` для подготовки и запуска. В шаблонах nu.ts можно импортировать `block`, `b` и `attributes` из `@nuckty/core`. Модуль регистрации использует `@nuckty/core/runtime` без инструментов сборки. Создавайте один экземпляр движка на версию в каждом рабочем процессе. Сначала регистрируются стандартные шаблоны Markdown, затем ваши. После завершения регистрации добавить шаблоны нельзя. Не храните данные запросов в переменных модуля или замыканиях шаблонов.
+
+`renderDocument` синхронно применяет шаблоны и преобразует результат в HTML с `<!doctype html>` и двумя переводами строки в конце. Для [сжатия](../out/compression.ru.md) вызовите `await encode(Buffer.from(html), 'br')` из `@nuckty/core/runtime`. Функция принимает `Uint8Array` и возвращает `Promise<Buffer>`: исходные байты (`identity`), Brotli с качеством 11 (`br`) или Gzip уровня 9 с байтом ОС 255 (`gzip`).

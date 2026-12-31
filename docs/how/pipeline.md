@@ -78,3 +78,44 @@ The pipeline is code, not YAML. A stage and a hook are typed functions. Hence th
 - build extensions are written in plain TypeScript, not a separate configuration language: there is nothing to relearn, and no config-language limits on what an extension can do.
 
 When `config-nuckty.ts` runs out of options and you need something nontrivial (a custom stage, a special order, a conditional build), you write it as extension code instead of complicating `config-nuckty.ts`. For details, see the [extensions](ext/index.md) section.
+
+## One document in Node.js
+
+Starting with `1.0.0-rc.7`, an application can build one page from its own data without a sitemap. This example assumes a `ru` target with an `index` bundle containing styles. Substitute your own names. Run preparation from the project root before starting workers:
+
+```js
+import { resolveDocumentPlan, prepareDocument } from '@nuckty/core';
+
+const plan = await resolveDocumentPlan({ cwd: process.cwd(), target: 'ru' });
+await prepareDocument(plan, { releaseDir: 'releases/v1' });
+```
+
+`resolveDocumentPlan` loads trusted configuration and extensions, selects [levels](blocks/levels.md), reads [dependencies](blocks/deps.md) and locates templates just like `nuckty build`. Relative paths resolve from `cwd`. Keep the sources unchanged during preparation.
+
+`prepareDocument` returns `DocumentAssets`. Both branches run in a temporary sibling of `releaseDir`. On failure the core waits for both operations and removes the temporary directory. On success it installs `releaseDir` with one rename. Choose a fresh path for each version under a directory you control. The application switches versions after the new worker starts successfully.
+
+If you need only one part, call `prepareAssets(plan, { publicDir, privateDir })` or `prepareTemplates(plan, privateDir)`. The first runs the `images`, `assets`, `css` and `js` stages and returns `DocumentAssets`. The second returns the path to `register.mjs` and writes `register.d.mts` alongside it for NodeNext. Use separate, non-nested directories and an empty `publicDir`. When calling these functions separately, handle cleanup on failure yourself. Preparation skips the document handler, hooks and finalizers. Use `nuckty build` for portable link projection and verification.
+
+In the worker, load the private manifest and registration module from the same version. This example assumes your `document.mjs` sits next to the worker module and exports `makeDocument`, which builds a tree from a model and assets.
+
+```js
+import { readFile } from 'node:fs/promises';
+import { createRenderer } from '@nuckty/core/runtime';
+import register from './releases/v1/private/register.mjs';
+import { makeDocument } from './document.mjs';
+
+const manifest = new URL('./releases/v1/private/document-assets.json', import.meta.url);
+const { version, assets, files } = JSON.parse(await readFile(manifest, 'utf8'));
+if (version !== 1) {
+    throw new Error('Unknown document manifest');
+}
+const renderer = await createRenderer(register);
+export const buildPage = model => renderer.renderDocument(makeDocument(model, assets));
+export const stylesheet = files[assets.css.index.url].file;
+```
+
+In `DocumentManifest`, `assets` provides references for your tree. `files` maps URL pathnames without query strings or fragments to files relative to `public/`. For example, `/<hash>.css` maps to `file: 'css/<hash>.css'` for a regular target. For `/_i<hash>`, `file` points to the original and `avif` and `webp` identify available variants. Select only allowed map entries instead of turning an incoming URL into a file path. Never expose `private/`. Routing, representation selection, HTTP and caching belong to the application.
+
+Use the same `@nuckty/core` version for preparation and execution. The nu.ts templates can import `block`, `b` and `attributes` from `@nuckty/core`. The registration module uses `@nuckty/core/runtime` without build tools. Create one renderer per worker and version. It registers the default Markdown templates before yours. Registration closes when the callback finishes. Keep request data out of module variables and template closures.
+
+`renderDocument` synchronously applies templates and serializes the result to HTML with `<!doctype html>` and two trailing newlines. For [compression](../out/compression.md), call `await encode(Buffer.from(html), 'br')` with `encode` from `@nuckty/core/runtime`. It accepts a `Uint8Array` and returns a `Promise<Buffer>`: unchanged bytes (`identity`), Brotli quality 11 (`br`) or Gzip level 9 with OS byte 255 (`gzip`).

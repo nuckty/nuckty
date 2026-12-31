@@ -42,6 +42,24 @@ CLI сам загружает конфигурацию на TypeScript. Отде
 
 Для предпросмотра в браузере импортируйте `Templates`, `render` и `renderToHtml` из `@nuckty/core/browser`. Эта скомпилированная точка входа содержит чистый рендерер; команды сборки и Node API контекста шаблонов остаются в `@nuckty/core`.
 
+## Сборка одного документа в Node.js
+
+Фоновая задача может собрать отчёт без сайта и сервера. Создайте один экземпляр движка на рабочий процесс и передавайте ему новое дерево для каждого отчёта. Здесь достаточно стандартных шаблонов Markdown:
+
+```js
+import { writeFile } from 'node:fs/promises';
+import { createRenderer, encode } from '@nuckty/core/runtime';
+
+const renderer = await createRenderer(() => {});
+const html = renderer.renderDocument({
+    block: 'article', elem: 'heading', elemMods: { level: '1' }, content: 'Sales & returns',
+});
+await writeFile('report.html', html);
+await writeFile('report.html.gz', await encode(Buffer.from(html), 'gzip'));
+```
+
+Для сайта сначала подготовьте ресурсы и шаблоны через `resolveDocumentPlan` и `prepareDocument` из `@nuckty/core`. [Пример для рабочего процесса](https://github.com/nuckty/nuckty/blob/main/docs/how/pipeline.ru.md) показывает, как подключить свои шаблоны и найти файл по URL. Не открывайте доступ к каталогу сборки целиком.
+
 ## Границы доверия
 
 Конфигурация сборки, расширения, шаблоны блоков и авторы Markdown считаются доверенными. Расширения работают с правами процесса сборки. Исходный HTML в Markdown и BEMJSON `raw` сохраняются; схемы URL в Markdown не фильтруются. Очищайте недоверенный контент до сборки: одного экранирования текста и атрибутов недостаточно.

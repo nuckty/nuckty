@@ -42,6 +42,24 @@ The CLI loads TypeScript configuration files itself. A separate TypeScript insta
 
 Browser previews import `Templates`, `render` and `renderToHtml` from `@nuckty/core/browser`. This compiled entry contains the pure renderer; build commands and Node template-context APIs remain in `@nuckty/core`.
 
+## Building one document in Node.js
+
+A background job can build a report without a site or a server. Create one renderer per worker and pass it a fresh tree for each report. The default Markdown templates are sufficient here:
+
+```js
+import { writeFile } from 'node:fs/promises';
+import { createRenderer, encode } from '@nuckty/core/runtime';
+
+const renderer = await createRenderer(() => {});
+const html = renderer.renderDocument({
+    block: 'article', elem: 'heading', elemMods: { level: '1' }, content: 'Sales & returns',
+});
+await writeFile('report.html', html);
+await writeFile('report.html.gz', await encode(Buffer.from(html), 'gzip'));
+```
+
+For a site, first prepare assets and templates with `resolveDocumentPlan` and `prepareDocument` from `@nuckty/core`. The [worker example](https://github.com/nuckty/nuckty/blob/main/docs/how/pipeline.md) shows how to load your templates and find a file by URL. Do not expose the entire release directory.
+
 ## Trust boundaries
 
 Build configuration, extensions, block templates and Markdown authors are trusted. Extensions run with the build process's permissions. Raw Markdown HTML and BEMJSON `raw` are preserved, and Markdown URL schemes are not filtered. Sanitize untrusted content before building; text/attribute escaping alone does not make arbitrary input safe.
