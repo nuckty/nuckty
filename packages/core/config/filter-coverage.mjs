@@ -7,9 +7,15 @@ export function selectCoverageScripts(report, projectRoot) {
     const source = pathToFileURL(path.join(projectRoot, 'src') + path.sep).href;
     const bin = pathToFileURL(path.join(projectRoot, 'dist', 'bin') + path.sep).href;
     const maps = report['source-map-cache'] ?? {};
-    const result = report.result.filter((script) => {
-        return script.url.startsWith(bin)
-            || (script.url.startsWith(source) && !maps[script.url]?.data);
+    const result = report.result.flatMap(script => {
+        // V8 can report require(esm) entries as absolute paths and their imports as file URLs.
+        const url = path.isAbsolute(script.url) ? pathToFileURL(script.url).href : script.url;
+
+        if (url.startsWith(source) && !maps[url]?.data && !maps[script.url]?.data) {
+            return [{ ...script, url }];
+        }
+
+        return script.url.startsWith(bin) ? [script] : [];
     });
     const kept = new Set(result.map((script) => script.url));
 

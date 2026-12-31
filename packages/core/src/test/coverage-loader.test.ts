@@ -9,6 +9,18 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { selectCoverageScripts } from '../../config/filter-coverage.mjs';
 
+test('coverage keeps required source paths but rejects transformed copies', () => {
+    const root = path.resolve('example project');
+    const required = path.join(root, 'src/stages/server.ts');
+    const transformed = path.join(root, 'src/stages/static.ts');
+    const report = selectCoverageScripts({
+        result: [{ url: required }, { url: transformed }, { url: path.join(root, 'dist/index.js') }],
+        'source-map-cache': { [pathToFileURL(transformed).href]: { data: {} } },
+    }, root);
+
+    assert.deepEqual(report.result, [{ url: pathToFileURL(required).href }]);
+});
+
 test('coverage marks the body of an uncalled TypeScript function uncovered', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'nuckty-coverage-loader-'));
     const fixture = path.join(root, 'src', 'fixture.ts');
