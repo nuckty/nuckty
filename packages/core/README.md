@@ -48,7 +48,7 @@ A background job can build a report without a site or a server. Create one rende
 
 ```js
 import { writeFile } from 'node:fs/promises';
-import { createRenderer, encode } from '@nuckty/core/runtime';
+import { createRenderer, encode } from '@nuckty/core';
 
 const renderer = await createRenderer(() => {});
 const html = renderer.renderDocument({
@@ -57,6 +57,8 @@ const html = renderer.renderDocument({
 await writeFile('report.html', html);
 await writeFile('report.html.gz', await encode(Buffer.from(html), 'gzip'));
 ```
+
+npm installs the usual core dependencies. In this example Node.js loads no third-party packages or native add-ons. To parse Markdown, call `createMarkdown()` from `@nuckty/core`. It loads the parser synchronously on first use.
 
 For a site, first prepare assets and templates with `resolveDocumentPlan` and `prepareDocument` from `@nuckty/core`. The [worker example](https://github.com/nuckty/nuckty/blob/main/docs/how/pipeline.md) shows how to load your templates and find a file by URL. Do not expose the entire release directory.
 

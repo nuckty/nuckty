@@ -48,7 +48,7 @@ CLI сам загружает конфигурацию на TypeScript. Отде
 
 ```js
 import { writeFile } from 'node:fs/promises';
-import { createRenderer, encode } from '@nuckty/core/runtime';
+import { createRenderer, encode } from '@nuckty/core';
 
 const renderer = await createRenderer(() => {});
 const html = renderer.renderDocument({
@@ -57,6 +57,8 @@ const html = renderer.renderDocument({
 await writeFile('report.html', html);
 await writeFile('report.html.gz', await encode(Buffer.from(html), 'gzip'));
 ```
+
+npm устанавливает зависимости ядра как обычно. В этом примере Node.js не загружает сторонние пакеты и нативные дополнения. Для разбора Markdown вызовите `createMarkdown()` из `@nuckty/core`: при первом вызове функция синхронно загрузит парсер.
 
 Для сайта сначала подготовьте ресурсы и шаблоны через `resolveDocumentPlan` и `prepareDocument` из `@nuckty/core`. [Пример для рабочего процесса](https://github.com/nuckty/nuckty/blob/main/docs/how/pipeline.ru.md) показывает, как подключить свои шаблоны и найти файл по URL. Не открывайте доступ к каталогу сборки целиком.
 

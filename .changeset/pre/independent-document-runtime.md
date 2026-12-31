@@ -2,4 +2,4 @@
 "@nuckty/core": minor
 ---
 
-Prepare document assets and templates independently and render and encode individual documents with `@nuckty/core/runtime`.
+Prepare document assets and templates independently. Use `createRenderer` and `encode` from `@nuckty/core` without loading build tools or the Markdown parser.

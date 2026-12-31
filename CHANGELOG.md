@@ -3,7 +3,8 @@
 ## 1.0.0-rc.7
 
 - `@nuckty/core` prepares assets and templates with `resolveDocumentPlan` using the same planning rules as the static build. Call `prepareAssets` and `prepareTemplates` separately or use `prepareDocument` to install a new directory with one rename. The private manifest maps URLs to files and image variants.
-- `createRenderer` from `@nuckty/core/runtime` registers templates once. Its `renderDocument` method builds HTML synchronously from a BEMJSON tree. `encode` returns the original bytes or compresses them with Brotli or Gzip. The generated registration module includes `register.d.mts`.
+- `createRenderer` from `@nuckty/core` registers templates once. Its `renderDocument` method builds HTML synchronously from a BEMJSON tree. `encode` returns the original bytes or compresses them with Brotli or Gzip. The generated registration module includes `register.d.mts`.
+- Importing the core, rendering a prepared tree and encoding bytes load no third-party packages. `createMarkdown` stays synchronous and loads the parser on first use.
 - The CLI and prepared modules close registration separately for each template module. Use an `async` callback for declarations after `await`. Returning a previously created Promise directly closes registration on return. Static BEMJSON mode data is isolated across renders. Template preparation supports encoded spaces in relative imports and CommonJS helpers that require Node built-ins.
 
 ## 1.0.0-rc.6
