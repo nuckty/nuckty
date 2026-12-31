@@ -15,8 +15,8 @@
  *   load — a `.ts` URL is transformed to ESM via `esbuild.transform` and
  *     returned as source.
  *
- * Registered from `bin/nuckty.ts` via `module.register()` before any dynamic
- * `import()`, so every subsequent config/extension import is covered.
+ * CLI commands register synchronous hooks before loading configuration.
+ * Builds and document planning scope the same transformations to one call.
  *
  * @module bin/loader
  */
@@ -31,11 +31,11 @@ import { fileURLToPath } from 'node:url';
  * convention this hook exists for), and (b) the literal `.js` does NOT exist
  * on disk, so a `.js` parent importing `./mod.js` always gets the real JavaScript.
  */
-export async function resolve(
+export function resolve<C extends { parentURL?: string | undefined }, T>(
     specifier: string,
-    context: { parentURL?: string },
-    nextResolve: (specifier: string, context: { parentURL?: string }) => Promise<{ url: string; format?: string; shortCircuit?: boolean }>,
-): Promise<{ url: string; format?: string; shortCircuit?: boolean }> {
+    context: C,
+    nextResolve: (specifier: string, context: C) => T,
+) {
     const url = typescriptSibling(specifier, context.parentURL);
 
     return url ? { url, format: 'module', shortCircuit: true } : nextResolve(specifier, context);
@@ -58,11 +58,7 @@ export function typescriptSibling(specifier: string, parent = ''): string | unde
 }
 
 /** Load hook: transpile `.ts` URLs to ESM via esbuild; pass through everything else. */
-export async function load(
-    url: string,
-    context: unknown,
-    nextLoad: (url: string, context: unknown) => Promise<{ format: string; source: string; shortCircuit?: boolean }>,
-): Promise<{ format: string; source: string; shortCircuit?: boolean }> {
+export function load<C, T>(url: string, context: C, nextLoad: (url: string, context: C) => T) {
     return loadTypeScript(url) ?? nextLoad(url, context);
 }
 

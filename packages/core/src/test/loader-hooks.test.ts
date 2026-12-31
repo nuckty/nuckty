@@ -176,21 +176,20 @@ test('resolve: a TS parent with a MISSING .js and a present .ts sibling still re
     }
 });
 
-test('resolve/load handle TypeScript file URLs with query and hash', async () => {
+test('synchronous CLI hooks handle TypeScript file URLs with query and hash', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'nuckty-loader-query-'));
     try {
         await writeFile(path.join(dir, 'helper.ts'), 'export const value: number = 42;');
         const parent = new URL(pathToFileURL(path.join(dir, 'config.ts')).href);
         parent.search = '?nucktyBuild=2';
         parent.hash = '#entry';
-        const next = nextResolveRecording();
-        const resolved = await resolve('./helper.js?variant=one#helper', { parentURL: parent.href }, next.fn);
+        const unexpected = () => assert.fail('unexpected delegation');
+        const resolved = resolve('./helper.js?variant=one#helper', { parentURL: parent.href }, unexpected);
         const expected = pathToFileURL(path.join(dir, 'helper.ts'));
         expected.search = '?variant=one';
         expected.hash = '#helper';
         assert.equal(resolved.url, expected.href);
-        assert.equal(next.calls.length, 0);
-        const loaded = await load(resolved.url, {}, nextLoadSynthetic());
+        const loaded = load(resolved.url, {}, unexpected);
         assert.equal(loaded.shortCircuit, true);
         assert.equal(loaded.format, 'module');
         assert.match(loaded.source, /value = 42/);

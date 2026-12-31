@@ -18,20 +18,19 @@
 
 const TAGLINE = 'All static site generators suck. This one just sucks less.';
 
+import { registerHooks } from 'node:module';
 import { parseArgs, validateCommandArgs } from './parse-args.js';
 
 async function main(): Promise<void> {
-    // Register the ESM loader (src/bin/loader.ts → dist/bin/loader.js) before any
-    // dynamic import. It rewrites relative `.js` specifiers inside `.ts` modules
-    // to their `.ts` sibling and transpiles `.ts` via esbuild, so the standalone
-    // CLI can import the consumer `config-nuckty.ts` and `ext[]` `.ts` paths under
-    // plain Node 24 — without tsx. `import.meta.url` is preserved by tsup's ESM
-    // output; the loader sits next to this bin in `dist/bin/`.
-    const { register } = await import('node:module');
-    register(new URL('./loader.js', import.meta.url).href, import.meta.url);
-
     const argv = process.argv.slice(2);
     const parsed = parseArgs(argv);
+
+    // runBuild owns its scoped hooks. Do not stack an asynchronous loader on
+    // top of them: Node 25 can return null sources for CommonJS dependencies.
+    if (parsed.help || (!parsed.version && parsed.positional[0] !== 'build')) {
+        const { resolve, load } = await import('./loader.js');
+        registerHooks({ resolve, load });
+    }
     if (parsed.help) { await printHelp(); process.exit(0); }
     if (parsed.version) {
         const { readFile } = await import('node:fs/promises');
